@@ -1,0 +1,2914 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BIODIVERSITY ADVENTURE 3D: Jelajah Keanekaragaman Hayati</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --forest: #14532d;
+      --ocean: #0284c7;
+      --earth: #78350f;
+      --gold: #f59e0b;
+      --snow: #f8fafc;
+      --desert: #ea580c;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background: #06141b;
+      color: #f8fafc;
+      touch-action: manipulation;
+    }
+    h1, h2, h3, .font-display { font-family: 'Outfit', sans-serif; }
+
+    /* Landscape 16:9 Friendly Viewport */
+    #app-root {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #world-canvas-wrap {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: auto;
+    }
+    #world-canvas-wrap canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    /* Glassmorphism Panels */
+    .glass-panel {
+      background: rgba(10, 25, 38, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .glass-light {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    /* Fullscreen Floating Pill Always Accessible */
+    #global-top-controls {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 90;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    /* Screen Layers */
+    .screen-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      pointer-events: auto;
+      overflow-y: auto;
+    }
+    .screen-hidden { display: none !important; }
+
+    /* HUD Overlay during 3D Exploration */
+    #hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+    }
+    .hud-interactive { pointer-events: auto; }
+
+    /* Camera Swipe Zone (Right Half of Screen) */
+    #camera-touch-zone {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 60%;
+      height: 100%;
+      z-index: 12;
+      touch-action: none;
+      pointer-events: auto;
+    }
+
+    /* Virtual Joystick (Bottom Left) */
+    #joystick-zone {
+      position: fixed;
+      bottom: 20px;
+      left: 22px;
+      width: 126px;
+      height: 126px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.45);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      z-index: 35;
+      touch-action: none;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(6px);
+    }
+    #joystick-knob {
+      width: 52px;
+      height: 52px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 30% 30%, #34d399, #059669);
+      border: 2px solid #ffffff;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.6);
+      transform: translate(0px, 0px);
+      transition: transform 0.04s linear;
+    }
+
+    /* Action Cluster (Bottom Right) */
+    #action-buttons-cluster {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 40;
+      pointer-events: auto;
+      touch-action: manipulation;
+    }
+
+    /* Custom Scrollbar for Modals */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); border-radius: 8px; }
+    ::-webkit-scrollbar-thumb { background: rgba(52, 211, 153, 0.45); border-radius: 8px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(52, 211, 153, 0.75); }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.65); }
+      50% { box-shadow: 0 0 0 12px rgba(245, 158, 11, 0); }
+    }
+    .pulse-interact { animation: pulseGlow 1.8s infinite; }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .float-slow { animation: floatSlow 3.2s ease-in-out infinite; }
+  </style>
+</head>
+<body>
+<div id="app-root">
+  <!-- 3D / 2.5D Live World Canvas -->
+  <div id="world-canvas-wrap"></div>
+
+  <!-- Permanent Top-Right Fullscreen & Audio Controls -->
+  <div id="global-top-controls">
+    <button id="btn-toggle-anim" onclick="toggleAnimations()" title="Aktif/Nonaktifkan Animasi" class="glass-panel hover:bg-slate-800/90 text-xs font-semibold px-3 py-2 rounded-xl flex items-center gap-1.5 transition active:scale-95">
+      <span id="anim-icon">✨</span><span class="hidden sm:inline">Animasi</span>
+    </button>
+    <button id="btn-toggle-audio" onclick="toggleAudio()" title="Aktif/Nonaktifkan Suara" class="glass-panel hover:bg-slate-800/90 text-xs font-semibold px-3 py-2 rounded-xl flex items-center gap-1.5 transition active:scale-95">
+      <span id="audio-icon">🔊</span><span class="hidden sm:inline">Suara</span>
+    </button>
+    <button id="btn-fullscreen" onclick="toggleFullScreen()" title="Layar Penuh (Landscape)" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl shadow-lg flex items-center gap-1.5 transition active:scale-95">
+      <span>⛶</span><span>Layar Penuh</span>
+    </button>
+  </div>
+
+  <!-- Portrait Orientation Advisory Banner (Mobile) -->
+  <div id="portrait-banner" class="hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-[95] bg-amber-500/95 text-slate-950 px-4 py-2 rounded-full text-xs font-bold shadow-xl flex items-center gap-2">
+    <span>📱🔄 Putar HP ke posisi mendatar (Landscape 16:9) & tekan Layar Penuh untuk pandangan terbaik!</span>
+  </div>
+
+  <!-- =========================================================
+       SCREEN 1: LANDING / INTRO PAGE
+  ========================================================= -->
+  <section id="screen-intro" class="screen-layer">
+    <div class="glass-panel max-w-4xl w-full rounded-3xl p-6 sm:p-8 border-emerald-400/30 relative overflow-hidden">
+      <div class="flex flex-col md:flex-row items-center gap-6">
+        <div class="flex-1 text-left">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-bold mb-3">
+            <span>🌍 GEOGRAFI SMA/MA KELAS XI • FASE F</span>
+          </div>
+          <h1 class="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white leading-tight">
+            BIODIVERSITY <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 via-teal-200 to-amber-300">ADVENTURE 3D</span>
+          </h1>
+          <p class="text-amber-300 font-display font-bold text-base sm:text-lg mt-2">
+            "Jelajahi Dunia, Kenali Keanekaragaman, Selamatkan Kehidupan!"
+          </p>
+          <p class="text-slate-200 text-sm sm:text-base mt-3 leading-relaxed">
+            Selamat datang di dunia petualangan keanekaragaman hayati. Jelajahi berbagai ekosistem, temukan flora dan fauna unik, pecahkan misteri persebarannya, dan jadilah penjaga keanekaragaman hayati dunia.
+          </p>
+
+          <div class="flex flex-wrap items-center gap-3 mt-6">
+            <button onclick="goToLogin()" class="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black px-6 py-3.5 rounded-2xl text-sm sm:text-base shadow-xl shadow-emerald-950/50 flex items-center gap-2 transition transform hover:scale-[1.02] active:scale-95">
+              <span>🚀</span><span>MULAI PETUALANGAN</span>
+            </button>
+            <button onclick="openModal('modal-guide')" class="glass-light hover:bg-white/15 text-white font-bold px-4 py-3.5 rounded-2xl text-xs sm:text-sm flex items-center gap-2 transition active:scale-95">
+              <span>📖</span><span>PANDUAN PERMAINAN</span>
+            </button>
+            <button onclick="openModal('modal-about')" class="glass-light hover:bg-white/15 text-white font-bold px-4 py-3.5 rounded-2xl text-xs sm:text-sm flex items-center gap-2 transition active:scale-95">
+              <span>ℹ️</span><span>TENTANG GAME</span>
+            </button>
+            <button onclick="openTeacherAuth()" class="glass-light hover:bg-amber-500/20 border-amber-400/30 text-amber-200 font-bold px-4 py-3.5 rounded-2xl text-xs sm:text-sm flex items-center gap-2 transition active:scale-95">
+              <span>📊</span><span>DASHBOARD GURU</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 6 Badges Preview Card -->
+        <div class="w-full md:w-72 glass-light rounded-2xl p-4 border border-white/15">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-emerald-300 mb-2.5 flex items-center justify-between">
+            <span>🏆 6 Lencana Penjelajah</span>
+            <span class="text-[11px] text-slate-300">48 Soal HOTS</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-slate-900/60 p-2 rounded-xl flex items-center gap-2"><span>🔬</span><span class="font-semibold">Peneliti Ekologi</span></div>
+            <div class="bg-slate-900/60 p-2 rounded-xl flex items-center gap-2"><span>🏝️</span><span class="font-semibold">Penjelajah Nusantara</span></div>
+            <div class="bg-slate-900/60 p-2 rounded-xl flex items-center gap-2"><span>🌲</span><span class="font-semibold">Ahli Bioma Dunia</span></div>
+            <div class="bg-slate-900/60 p-2 rounded-xl flex items-center gap-2"><span>🦁</span><span class="font-semibold">Zoologis Dunia</span></div>
+            <div class="bg-slate-900/60 p-2 rounded-xl flex items-center gap-2"><span>🌾</span><span class="font-semibold">Sahabat Kehidupan</span></div>
+            <div class="bg-slate-900/60 p-2 rounded-xl flex items-center gap-2"><span>🛡️</span><span class="font-semibold">Pahlawan Konservasi</span></div>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-white/10 text-[11px] text-slate-300 flex items-center justify-between">
+            <span>Kontrol: WASD / Joystick + Kamera 360°</span>
+            <span class="text-emerald-300 font-bold">v1.0</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       SCREEN 2: STUDENT IDENTITY & AVATAR CUSTOMIZATION
+  ========================================================= -->
+  <section id="screen-login" class="screen-layer screen-hidden">
+    <div class="glass-panel max-w-2xl w-full rounded-3xl p-6 sm:p-7 border-emerald-400/30">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">Registrasi Penjelajah</span>
+          <h2 class="text-2xl sm:text-3xl font-black text-white">Identitas Murid & Karakter</h2>
+        </div>
+        <button onclick="showScreen('screen-intro')" class="glass-light hover:bg-white/15 px-3 py-1.5 rounded-xl text-xs font-bold">← Kembali</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-5 gap-5 items-center">
+        <!-- Form -->
+        <div class="md:col-span-3 space-y-3.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-200 mb-1">Nama Lengkap Murid <span class="text-rose-400">*</span></label>
+            <input id="input-name" type="text" placeholder="Contoh: Andi Muhammad Ilham" class="w-full bg-slate-900/80 border border-white/20 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-200 mb-1">Kelas <span class="text-rose-400">*</span></label>
+              <select id="input-class" class="w-full bg-slate-900/80 border border-white/20 focus:border-emerald-400 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+                <option value="">-- Pilih Kelas --</option>
+                <option value="XI 2">XI 2</option>
+                <option value="XI 4">XI 4</option>
+                <option value="XI 5">XI 5</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-200 mb-1">Nomor Absen <span class="text-rose-400">*</span></label>
+              <input id="input-absen" type="number" min="1" max="50" placeholder="Contoh: 14" class="w-full bg-slate-900/80 border border-white/20 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-200 mb-1.5">Warna Seragam Petualang</label>
+            <div class="flex items-center gap-2.5" id="outfit-colors">
+              <button type="button" onclick="selectOutfit('#10b981', this)" class="outfit-btn w-8 h-8 rounded-full bg-emerald-500 ring-2 ring-white scale-110 transition"></button>
+              <button type="button" onclick="selectOutfit('#0284c7', this)" class="outfit-btn w-8 h-8 rounded-full bg-sky-600 opacity-80 hover:opacity-100 transition"></button>
+              <button type="button" onclick="selectOutfit('#f59e0b', this)" class="outfit-btn w-8 h-8 rounded-full bg-amber-500 opacity-80 hover:opacity-100 transition"></button>
+              <button type="button" onclick="selectOutfit('#ea580c', this)" class="outfit-btn w-8 h-8 rounded-full bg-orange-600 opacity-80 hover:opacity-100 transition"></button>
+              <button type="button" onclick="selectOutfit('#8b5cf6', this)" class="outfit-btn w-8 h-8 rounded-full bg-violet-500 opacity-80 hover:opacity-100 transition"></button>
+            </div>
+          </div>
+
+          <p id="login-error" class="hidden text-xs font-bold text-rose-300 bg-rose-500/20 border border-rose-400/40 px-3 py-2 rounded-xl"></p>
+
+          <button onclick="startAdventure()" class="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black py-3.5 rounded-2xl text-sm sm:text-base shadow-lg transition transform active:scale-95">
+            🧭 MASUK KE PETUALANGAN
+          </button>
+        </div>
+
+        <!-- Avatar Preview -->
+        <div class="md:col-span-2 glass-light rounded-2xl p-4 flex flex-col items-center justify-center text-center">
+          <div class="w-28 h-28 rounded-2xl bg-gradient-to-b from-sky-500/30 to-emerald-600/30 border border-white/20 flex items-center justify-center mb-2.5 float-slow">
+            <svg id="avatar-preview-svg" viewBox="0 0 100 120" class="w-24 h-24">
+              <!-- Head -->
+              <rect x="32" y="12" width="36" height="32" rx="7" fill="#fcd34d" stroke="#1e293b" stroke-width="2.5"/>
+              <!-- Explorer Hat -->
+              <rect x="24" y="8" width="52" height="7" rx="3.5" fill="#78350f"/>
+              <rect x="33" y="2" width="34" height="8" rx="3" fill="#92400e"/>
+              <!-- Eyes -->
+              <circle cx="43" cy="27" r="2.8" fill="#0f172a"/>
+              <circle cx="57" cy="27" r="2.8" fill="#0f172a"/>
+              <path d="M44 35 Q50 40 56 35" stroke="#0f172a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+              <!-- Torso -->
+              <rect id="svg-shirt" x="26" y="46" width="48" height="38" rx="6" fill="#10b981" stroke="#1e293b" stroke-width="2.5"/>
+              <!-- Arms -->
+              <rect x="13" y="48" width="11" height="32" rx="5" fill="#fcd34d" stroke="#1e293b" stroke-width="2"/>
+              <rect x="76" y="48" width="11" height="32" rx="5" fill="#fcd34d" stroke="#1e293b" stroke-width="2"/>
+              <!-- Legs -->
+              <rect x="29" y="85" width="18" height="28" rx="4" fill="#1e3a8a" stroke="#0f172a" stroke-width="2"/>
+              <rect x="53" y="85" width="18" height="28" rx="4" fill="#1e3a8a" stroke="#0f172a" stroke-width="2"/>
+            </svg>
+          </div>
+          <div id="preview-player-label" class="font-display font-bold text-sm text-white">Penjelajah Muda</div>
+          <div class="text-[11px] text-emerald-300 mt-0.5">Avatar 3D Gaya Roblox</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       SCREEN 3: 3D OPEN WORLD HUD
+  ========================================================= -->
+  <div id="hud-layer" class="screen-hidden">
+    <!-- Top-Left Mini Radar & Student Profile -->
+    <div class="fixed top-3 left-3 flex items-start gap-3 hud-interactive">
+      <div class="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full glass-panel border-2 border-emerald-400/50 overflow-hidden shadow-2xl flex items-center justify-center">
+        <canvas id="radar-canvas" width="112" height="112" class="w-full h-full"></canvas>
+        <span class="absolute top-1 text-[9px] font-black text-amber-300">U</span>
+      </div>
+
+      <div class="glass-panel rounded-2xl px-3.5 py-2.5 max-w-[230px] sm:max-w-xs">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+          <span id="hud-student-name" class="font-display font-extrabold text-xs sm:text-sm text-white truncate">Murid</span>
+          <span id="hud-student-class" class="text-[10px] font-bold bg-emerald-500/25 text-emerald-300 px-2 py-0.5 rounded-full">XI</span>
+        </div>
+        <div class="flex items-center gap-3 mt-1.5 text-xs">
+          <span class="font-extrabold text-amber-300">⚡ <span id="hud-xp">0</span> XP</span>
+          <span class="font-bold text-sky-300">🏅 <span id="hud-badges">0</span>/6</span>
+          <span class="font-bold text-emerald-300">📊 <span id="hud-progress">0</span>%</span>
+        </div>
+        <div class="w-full bg-slate-800 h-1.5 rounded-full mt-1.5 overflow-hidden">
+          <div id="hud-progress-bar" class="bg-gradient-to-r from-emerald-400 to-amber-400 h-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Center Compass & Target Distance -->
+    <div class="fixed top-3 left-1/2 -translate-x-1/2 hidden md:flex flex-col items-center hud-interactive">
+      <div class="glass-panel rounded-full px-4 py-1.5 flex items-center gap-3 text-xs border-amber-400/30">
+        <span id="compass-dir" class="font-black text-amber-300">🧭 UTARA</span>
+        <span class="text-white/30">|</span>
+        <span id="compass-target" class="font-bold text-white truncate max-w-[220px]">Target: Wilayah 1</span>
+        <span id="compass-dist" class="bg-emerald-500/20 text-emerald-300 font-extrabold px-2 py-0.5 rounded-full">0 m</span>
+      </div>
+    </div>
+
+    <!-- Secondary Quick Menu Bar (Below Fullscreen Controls) -->
+    <div class="fixed top-14 right-3 flex flex-wrap justify-end gap-1.5 hud-interactive">
+      <button onclick="openWorldMapModal()" class="glass-panel hover:bg-slate-800 text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 border-sky-400/40 text-sky-200 transition active:scale-95">
+        <span>🗺️</span><span>Peta & Zona</span>
+      </button>
+      <button onclick="openBadgesModal()" class="glass-panel hover:bg-slate-800 text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 border-amber-400/40 text-amber-200 transition active:scale-95">
+        <span>🏆</span><span>Lencana</span>
+      </button>
+      <button onclick="openTeacherAuth()" class="glass-panel hover:bg-slate-800 text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 text-slate-200 transition active:scale-95">
+        <span>📊</span><span>Guru</span>
+      </button>
+    </div>
+
+    <!-- Contextual Proximity Interaction Banner -->
+    <div id="proximity-prompt" class="hidden fixed bottom-36 left-1/2 -translate-x-1/2 z-35 hud-interactive">
+      <button onclick="triggerInteraction()" class="glass-panel border-2 border-amber-400 pulse-interact px-5 py-2.5 rounded-2xl flex items-center gap-3 text-left shadow-2xl transition transform hover:scale-105 active:scale-95">
+        <span id="prox-icon" class="text-2xl">🔬</span>
+        <div>
+          <div id="prox-title" class="font-display font-black text-xs sm:text-sm text-amber-300">Wilayah 1</div>
+          <div id="prox-sub" class="text-[11px] text-white font-semibold">Tekan INTERAKSI [E] untuk masuk & belajar</div>
+        </div>
+      </button>
+    </div>
+
+    <!-- Right-Side Camera Drag Zone -->
+    <div id="camera-touch-zone"></div>
+
+    <!-- Left-Side Virtual Analog Joystick -->
+    <div id="joystick-zone">
+      <div id="joystick-knob"></div>
+    </div>
+
+    <!-- Bottom-Right Action Cluster (Free Fire Inspired) -->
+    <div id="action-buttons-cluster" class="flex flex-col items-end gap-2.5">
+      <div class="flex items-center gap-2.5">
+        <button id="btn-zoom" type="button" class="w-12 h-12 rounded-full glass-panel border-sky-400/50 text-sky-200 font-black text-xs flex flex-col items-center justify-center shadow-lg active:scale-90">
+          <span>🔭</span><span class="text-[9px]">ZOOM</span>
+        </button>
+        <button id="btn-sprint" type="button" class="w-14 h-14 rounded-full glass-panel border-amber-400/60 text-amber-300 font-black text-xs flex flex-col items-center justify-center shadow-lg active:scale-90">
+          <span>⚡</span><span class="text-[10px]">LARI</span>
+        </button>
+      </div>
+      <div class="flex items-center gap-3">
+        <button id="btn-jump" type="button" class="w-14 h-14 rounded-full glass-panel border-emerald-400/60 text-emerald-300 font-black text-xs flex flex-col items-center justify-center shadow-lg active:scale-90">
+          <span>⬆️</span><span class="text-[10px]">LOMPAT</span>
+        </button>
+        <button id="btn-interact" type="button" class="w-16 h-16 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 font-black text-xs flex flex-col items-center justify-center shadow-2xl border-2 border-white active:scale-90">
+          <span class="text-lg leading-none">🧭</span><span class="text-[10px] mt-0.5">AKSI</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: ZONE LEARNING, INTERACTIVE MAP & 8 HOTS QUIZ
+  ========================================================= -->
+  <div id="modal-zone" class="screen-layer screen-hidden z-50 bg-slate-950/75">
+    <div class="glass-panel max-w-5xl w-full max-h-[92vh] rounded-3xl flex flex-col overflow-hidden border-emerald-400/40">
+      <!-- Modal Header -->
+      <div class="px-5 py-3.5 bg-slate-900/90 border-b border-white/10 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <span id="mz-icon" class="text-2xl sm:text-3xl">🔬</span>
+          <div class="min-w-0">
+            <div id="mz-badge-label" class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">WILAYAH 1 • LENCANA: PENELITI EKOLOGI</div>
+            <h3 id="mz-title" class="font-display font-black text-base sm:text-xl text-white truncate">Laboratorium Rahasia Keanekaragaman</h3>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button id="tab-btn-materi" onclick="switchZoneTab('materi')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950 transition">📖 Materi & Peta</button>
+          <button id="tab-btn-minigame" onclick="switchZoneTab('minigame')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold glass-light text-sky-200 hover:bg-white/15 transition">🎮 Mini-Game</button>
+          <button id="tab-btn-kuis" onclick="switchZoneTab('kuis')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold glass-light text-white hover:bg-white/15 transition">🎯 Kuis (8 Soal)</button>
+          <button onclick="closeModal('modal-zone')" class="w-8 h-8 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 font-black text-sm flex items-center justify-center">✕</button>
+        </div>
+      </div>
+
+      <!-- Modal Body -->
+      <div id="mz-body" class="p-5 overflow-y-auto flex-1 space-y-4 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: WORLD MAP & FAST TRAVEL
+  ========================================================= -->
+  <div id="modal-map" class="screen-layer screen-hidden z-50 bg-slate-950/75">
+    <div class="glass-panel max-w-4xl w-full max-h-[90vh] rounded-3xl flex flex-col overflow-hidden border-sky-400/40">
+      <div class="px-5 py-3.5 bg-slate-900/90 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <span class="text-xs font-bold text-sky-300 uppercase">Navigasi Geografis 6 Wilayah</span>
+          <h3 class="font-display font-black text-lg sm:text-xl text-white">Peta Petualangan Keanekaragaman Hayati</h3>
+        </div>
+        <button onclick="closeModal('modal-map')" class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-200 font-black">✕</button>
+      </div>
+      <div id="map-zones-grid" class="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: BADGES COLLECTION
+  ========================================================= -->
+  <div id="modal-badges" class="screen-layer screen-hidden z-50 bg-slate-950/75">
+    <div class="glass-panel max-w-3xl w-full max-h-[88vh] rounded-3xl flex flex-col overflow-hidden border-amber-400/40">
+      <div class="px-5 py-3.5 bg-slate-900/90 border-b border-white/10 flex items-center justify-between">
+        <h3 class="font-display font-black text-lg sm:text-xl text-amber-300">🏆 Koleksi Lencana Penjaga Biodiversitas</h3>
+        <button onclick="closeModal('modal-badges')" class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-200 font-black">✕</button>
+      </div>
+      <div id="badges-grid" class="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: GUIDE & ABOUT
+  ========================================================= -->
+  <div id="modal-guide" class="screen-layer screen-hidden z-50 bg-slate-950/75">
+    <div class="glass-panel max-w-2xl w-full max-h-[88vh] rounded-3xl p-6 overflow-y-auto border-emerald-400/40">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-display font-black text-xl text-emerald-300">📖 Panduan Permainan</h3>
+        <button onclick="closeModal('modal-guide')" class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-200 font-black">✕</button>
+      </div>
+      <div class="space-y-3 text-xs sm:text-sm text-slate-200 leading-relaxed">
+        <div class="glass-light p-3 rounded-xl">
+          <strong class="text-amber-300 block mb-1">1. Kontrol Karakter & Kamera TPS 360°</strong>
+          • <b>Komputer/Laptop:</b> Gunakan tombol <b>W, A, S, D</b> atau <b>Panah</b> untuk berjalan, <b>Shift</b> untuk Lari Cepat, <b>Spasi</b> untuk Melompat, seret <b>Mouse</b> untuk memutar kamera 360° (kiri-kanan & atas-bawah), dan tekan <b>E / F</b> untuk berinteraksi.<br>
+          • <b>HP Android:</b> Gunakan <b>Joystick Virtual</b> di kiri bawah untuk bergerak, usap sisi kanan layar untuk memutar kamera 360°, serta gunakan tombol <b>LARI</b>, <b>LOMPAT</b>, dan <b>AKSI</b> di kanan bawah.
+        </div>
+        <div class="glass-light p-3 rounded-xl">
+          <strong class="text-emerald-300 block mb-1">2. Alur Misi Berurutan (6 Wilayah)</strong>
+          Jelajahi dunia 3D mulai dari <b>Wilayah 1</b> hingga <b>Wilayah 6</b> secara berurutan. Pelajari papan materi & peta interaktif di setiap wilayah, lalu selesaikan <b>8 soal evaluasi HOTS</b> untuk membuka wilayah berikutnya dan mengoleksi 6 lencana khusus.
+        </div>
+        <div class="glass-light p-3 rounded-xl">
+          <strong class="text-sky-300 block mb-1">3. Sistem Penilaian Objektif</strong>
+          Setiap jawaban benar bernilai <b>+100 XP</b> dan menyelesaikan misi wilayah memberi bonus <b>+300 XP</b>. Nilai akhir akademik (skala <b>0–100</b>) dihitung murni dari rasio jawaban benar terhadap seluruh 48 soal.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-about" class="screen-layer screen-hidden z-50 bg-slate-950/75">
+    <div class="glass-panel max-w-2xl w-full max-h-[88vh] rounded-3xl p-6 overflow-y-auto border-sky-400/40">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-display font-black text-xl text-sky-300">ℹ️ Tentang BIODIVERSITY ADVENTURE 3D</h3>
+        <button onclick="closeModal('modal-about')" class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-200 font-black">✕</button>
+      </div>
+      <p class="text-xs sm:text-sm text-slate-200 leading-relaxed mb-3">
+        <b>BIODIVERSITY ADVENTURE 3D</b> adalah media pembelajaran interaktif Geografi SMA/MA Kelas XI (Fase F) materi <b>Keanekaragaman Hayati Indonesia dan Dunia</b>. Dikembangkan dengan arsitektur web ringan berbasis Three.js dan WebGL agar dapat dijalankan lancar pada HP Android maupun <i>Interactive Flat Panel</i> (IFP) di kelas.
+      </p>
+      <div class="glass-light p-3.5 rounded-xl text-xs space-y-1 text-slate-300">
+        <div><b>Pengembang:</b> Sulaeman Wahyu — Guru Geografi SMAN 12 Bone</div>
+        <div><b>Cakupan Materi:</b> Faktor Persebaran Flora-Fauna, Keanekaragaman Hayati Indonesia (Wallace-Weber-Lydekker), 10 Bioma Dunia, 6 Wilayah Zoogeografi, Manfaat Hayati, dan Konservasi In Situ/Ex Situ.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: VICTORY / FINAL RESULT SCREEN
+  ========================================================= -->
+  <div id="modal-victory" class="screen-layer screen-hidden z-[60] bg-slate-950/85">
+    <div class="glass-panel max-w-3xl w-full max-h-[92vh] rounded-3xl p-6 overflow-y-auto border-2 border-amber-400 text-center">
+      <div class="text-4xl sm:text-5xl mb-2">🏆🌍🎉</div>
+      <h2 class="font-display font-black text-2xl sm:text-3xl text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-emerald-300 to-sky-300">
+        SELAMAT, PENJAGA BIODIVERSITAS!
+      </h2>
+      <p id="vic-student-info" class="text-xs sm:text-sm text-slate-200 font-semibold mt-1"></p>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 my-4 text-center">
+        <div class="glass-light p-3 rounded-2xl">
+          <div class="text-[11px] text-slate-300">Nilai Akhir (0–100)</div>
+          <div id="vic-grade" class="font-display font-black text-2xl text-emerald-300">0</div>
+        </div>
+        <div class="glass-light p-3 rounded-2xl">
+          <div class="text-[11px] text-slate-300">Total XP</div>
+          <div id="vic-xp" class="font-display font-black text-2xl text-amber-300">0</div>
+        </div>
+        <div class="glass-light p-3 rounded-2xl">
+          <div class="text-[11px] text-slate-300">Benar / Salah</div>
+          <div id="vic-bs" class="font-display font-black text-xl text-sky-300">0 / 0</div>
+        </div>
+        <div class="glass-light p-3 rounded-2xl">
+          <div class="text-[11px] text-slate-300">Waktu & Progres</div>
+          <div id="vic-time" class="font-display font-black text-base text-white mt-1">100%</div>
+        </div>
+      </div>
+
+      <div id="vic-badges-list" class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4 text-xs"></div>
+
+      <div class="glass-light p-3.5 rounded-2xl text-left text-xs text-slate-200 mb-5">
+        <strong class="text-emerald-300 block mb-1">Ringkasan Kompetensi yang Dikuasai:</strong>
+        Mampu menganalisis faktor iklim, edafik, topografi, biotik, dan historis-geologis persebaran flora-fauna; mengidentifikasi zona Asiatis, Peralihan (Wallacea), dan Australis beserta garis Wallace-Weber-Lydekker; membedakan 10 bioma dunia dan 6 wilayah zoogeografi; serta mengevaluasi pemanfaatan berkelanjutan dan konservasi <i>in situ</i> maupun <i>ex situ</i>.
+      </div>
+
+      <div class="flex flex-wrap justify-center gap-3">
+        <button onclick="openTeacherAuth()" class="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black px-5 py-2.5 rounded-xl text-xs sm:text-sm">📊 LIHAT HASIL REKAP</button>
+        <button onclick="resetGameProgress()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-5 py-2.5 rounded-xl text-xs sm:text-sm">🔄 ULANGI PERMAINAN</button>
+        <button onclick="closeModal('modal-victory')" class="glass-light hover:bg-white/15 text-white font-bold px-5 py-2.5 rounded-xl text-xs sm:text-sm">🗺️ KEMBALI KE PETA PETUALANGAN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: TEACHER DASHBOARD (PIN PROTECTED)
+  ========================================================= -->
+  <div id="modal-teacher" class="screen-layer screen-hidden z-[70] bg-slate-950/85">
+    <div class="glass-panel max-w-6xl w-full max-h-[92vh] rounded-3xl flex flex-col overflow-hidden border-amber-400/40">
+      <div class="px-5 py-3.5 bg-slate-900/95 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span class="text-[11px] font-bold text-amber-300 uppercase">Panel Evaluasi Pembelajaran Geografi</span>
+          <h3 class="font-display font-black text-lg sm:text-xl text-white">Dashboard Guru — Rekap Hasil Belajar Murid</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="seedSampleTeacherData()" class="glass-light hover:bg-white/15 text-xs font-bold px-3 py-1.5 rounded-xl text-sky-200">+ Contoh Data</button>
+          <button onclick="exportTeacherCSV()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs px-3.5 py-1.5 rounded-xl">📥 Ekspor ke CSV</button>
+          <button onclick="closeModal('modal-teacher')" class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-200 font-black">✕</button>
+        </div>
+      </div>
+
+      <!-- PIN Gate -->
+      <div id="teacher-pin-gate" class="p-8 text-center space-y-3">
+        <div class="text-3xl">🔐</div>
+        <h4 class="font-display font-bold text-lg text-white">Masukkan PIN Akses Guru</h4>
+        <p class="text-xs text-slate-300">Gunakan PIN bawaan <code class="bg-slate-800 px-2 py-0.5 rounded text-amber-300">1234</code> untuk membuka rekap nilai seluruh murid.</p>
+        <div class="flex justify-center gap-2">
+          <input id="teacher-pin-input" type="password" maxlength="6" placeholder="PIN (1234)" class="bg-slate-900 border border-white/20 rounded-xl px-4 py-2 text-center text-sm text-white w-36 outline-none focus:border-amber-400" />
+          <button onclick="verifyTeacherPin()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 rounded-xl text-sm">Masuk</button>
+        </div>
+        <p id="teacher-pin-err" class="hidden text-xs text-rose-400 font-bold">PIN salah! Gunakan PIN: 1234</p>
+      </div>
+
+      <!-- Teacher Content -->
+      <div id="teacher-content" class="hidden p-5 overflow-y-auto space-y-4 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/70 p-3 rounded-2xl border border-white/10">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filter-class" onchange="renderTeacherTable()" class="bg-slate-800 border border-white/15 rounded-xl px-3 py-1.5 text-white font-semibold">
+              <option value="ALL">Semua Kelas (XI 2, XI 4, XI 5)</option>
+              <option value="XI 2">Kelas XI 2</option>
+              <option value="XI 4">Kelas XI 4</option>
+              <option value="XI 5">Kelas XI 5</option>
+            </select>
+            <select id="sort-grade" onchange="renderTeacherTable()" class="bg-slate-800 border border-white/15 rounded-xl px-3 py-1.5 text-white font-semibold">
+              <option value="DESC">Urutkan: Nilai Tertinggi</option>
+              <option value="ASC">Urutkan: Nilai Terendah</option>
+            </select>
+          </div>
+          <div id="teacher-hardest-topic" class="text-amber-300 font-bold">
+            Analisis Materi Tersulit: Belum ada data kesalahan.
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-2xl border border-white/15">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-900 text-slate-200 uppercase text-[11px]">
+              <tr>
+                <th class="p-2.5">Nama Murid</th>
+                <th class="p-2.5">Kelas</th>
+                <th class="p-2.5">Absen</th>
+                <th class="p-2.5">Mulai – Selesai</th>
+                <th class="p-2.5">Skor W1–W6</th>
+                <th class="p-2.5">Benar/Salah</th>
+                <th class="p-2.5">Nilai (0–100)</th>
+                <th class="p-2.5">Ketuntasan</th>
+                <th class="p-2.5">Lencana</th>
+                <th class="p-2.5">Status</th>
+              </tr>
+            </thead>
+            <tbody id="teacher-table-body" class="divide-y divide-white/10 bg-slate-950/40"></tbody>
+          </table>
+        </div>
+        <p class="text-[11px] text-slate-400">
+          Catatan Penyimpanan: Data hasil belajar tersimpan pada penyimpanan lokal peramban perangkat ini (<code>LocalStorage</code>). Gunakan tombol <b>Ekspor ke CSV</b> untuk mengunduh rekap nilai ke komputer/Excel.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-box" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-[100] glass-panel border-amber-400 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold text-white shadow-2xl"></div>
+</div>
+
+<script>
+// ============================================================================
+// 1. CURRICULUM DATA: 6 ZONES & 48 HOTS QUESTIONS (8 PER ZONE)
+// ============================================================================
+const ZONES_DATA = [
+  {
+    id: 0,
+    code: 'WILAYAH 1',
+    name: 'Laboratorium Rahasia Keanekaragaman',
+    shortName: 'Lab Ekologi',
+    subtitle: 'Faktor yang Memengaruhi Persebaran Flora dan Fauna',
+    badge: 'Peneliti Ekologi',
+    icon: '🔬',
+    colorHex: '#10b981',
+    pos: { x: 0, z: 0 },
+    summaryHTML: `
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="glass-light p-4 rounded-2xl space-y-2.5">
+          <h4 class="font-display font-black text-emerald-300 text-base">5 Faktor Utama Persebaran Flora & Fauna</h4>
+          <p class="text-xs text-slate-200">Persebaran makhluk hidup di permukaan bumi tidak merata karena dipengaruhi lima faktor geografis utama:</p>
+          <ul class="text-xs space-y-1.5 text-slate-200">
+            <li><b class="text-amber-300">1. Faktor Iklim (Klimatik):</b> Suhu udara, curah hujan, kelembapan udara, intensitas cahaya matahari, dan angin.</li>
+            <li><b class="text-amber-300">2. Faktor Tanah (Edafik):</b> Jenis tanah, kesuburan (humus), kandungan mineral, tekstur, dan kelembapan tanah.</li>
+            <li><b class="text-amber-300">3. Faktor Topografi/Relief:</b> Ketinggian tempat (elevasi), kemiringan lereng, dan arah hadap lereng.</li>
+            <li><b class="text-amber-300">4. Faktor Biotik:</b> Interaksi antarorganisme (kompetisi, predasi, simbiosis) serta aktivitas manusia.</li>
+            <li><b class="text-amber-300">5. Faktor Historis & Geologis:</b> Pergerakan lempeng tektonik, perubahan iklim purba (zaman es), dan isolasi geografis.</li>
+          </ul>
+        </div>
+        <div class="glass-light p-4 rounded-2xl flex flex-col justify-between">
+          <div>
+            <h4 class="font-display font-black text-sky-300 text-base mb-1">Simulasi Ketinggian Tempat (Junghuhn)</h4>
+            <p class="text-xs text-slate-300 mb-3">Geser ketinggian tempat untuk mengamati perubahan suhu dan vegetasi alami:</p>
+            <input type="range" min="0" max="3000" step="100" value="200" oninput="updateAltitudeSim(this.value)" class="w-full accent-emerald-400" />
+          </div>
+          <div id="alt-sim-output" class="mt-3 bg-slate-900/80 p-3.5 rounded-xl border border-emerald-400/30 text-xs space-y-1">
+            <div class="font-black text-amber-300">Ketinggian: 200 mdpl (Zona Panas)</div>
+            <div>Suhu Rata-rata: <b>25,1°C</b></div>
+            <div>Vegetasi Khas: <b>Kelapa, Padi, Tebu, Hutan Hujan Dataran Rendah</b></div>
+          </div>
+        </div>
+      </div>
+    `,
+    questions: [
+      {
+        q: "Pohon kelapa tumbuh subur di wilayah pesisir dataran rendah, sedangkan tumbuhan edelweiss (Anaphalis javanica) hanya tumbuh alami di zona pegunungan tinggi. Perbedaan persebaran tersebut terutama dipengaruhi oleh faktor...",
+        opts: [
+          "Topografi berupa ketinggian tempat yang menurunkan suhu udara secara gradien",
+          "Pergerakan lempeng tektonik yang memisahkan pulau-pulau di Indonesia",
+          "Simbiosis mutualisme antara burung pemakan biji dan tanaman pantai",
+          "Kecepatan angin pasat yang bertiup sepanjang tahun di garis khatulistiwa"
+        ],
+        ans: 0,
+        exp: "Berdasarkan hukum gradien termometrik, setiap kenaikan 100 meter ketinggian tempat menyebabkan suhu turun sekitar 0,6°C sehingga menciptakan zonasi vegetasi vertikal (iklim Junghuhn)."
+      },
+      {
+        q: "Hutan hujan tropis di Kalimantan dan Amazon memiliki keanekaragaman spesies tertinggi di dunia dibandingkan bioma gurun. Faktor klimatik utama yang menyebabkan fenomena ini adalah...",
+        opts: [
+          "Curah hujan tinggi sepanjang tahun dan penyinaran matahari yang melimpah",
+          "Amplitudo suhu harian yang sangat ekstrem antara siang dan malam",
+          "Kadar garam tanah yang tinggi akibat penguapan air tanah secara intensif",
+          "Tekanan udara yang sangat rendah sepanjang musim dingin berlangsung"
+        ],
+        ans: 0,
+        exp: "Curah hujan tinggi (>2.000 mm/tahun) dan sinar matahari sepanjang tahun mendukung fotosintesis optimal sehingga menghasilkan biomassa dan keragaman spesies sangat tinggi."
+      },
+      {
+        q: "Komodo (Varanus komodoensis) hanya ditemukan secara alami di Pulau Komodo, Rinca, Flores bagian barat, dan Gili Motang. Kondisi ini merupakan bukti kuat pengaruh faktor historis dan geologis berupa...",
+        opts: [
+          "Isolasi geografis akibat naik-turunnya permukaan laut pascazaman es",
+          "Tingginya kesuburan tanah aluvial di sepanjang pantai Nusa Tenggara",
+          "Intensitas cahaya matahari yang lebih rendah dibanding Pulau Jawa",
+          "Aktivitas reboisasi yang dilakukan masyarakat adat sejak ratusan tahun lalu"
+        ],
+        ans: 0,
+        exp: "Isolasi geografis pada kepulauan kecil membatasi migrasi satwa sehingga mendorong evolusi spesies endemik seperti komodo."
+      },
+      {
+        q: "Tanah gambut di pesisir timur Sumatra memiliki tingkat keasaman (pH) yang tinggi dan tergenang air sehingga hanya vegetasi tertentu seperti meranti rawa dan jelutung yang mampu beradaptasi. Kasus ini menunjukkan peran faktor...",
+        opts: [
+          "Edafik (kondisi kimia dan fisik tanah)",
+          "Klimatik (kecepatan angin muson)",
+          "Fisiografis (kemiringan lereng curam)",
+          "Geologis (tumbukan lempeng benua)"
+        ],
+        ans: 0,
+        exp: "Faktor edafik berkaitan langsung dengan sifat fisik dan kimia tanah seperti pH, tekstur, kandungan humus, dan drainase tanah."
+      },
+      {
+        q: "Angin berperan penting dalam persebaran flora di berbagai belahan bumi. Mekanisme utama angin dalam memperluas wilayah persebaran tumbuhan adalah...",
+        opts: [
+          "Membantu proses penyerbukan (anemogami) dan menerbangkan biji/spora ringan ke tempat baru",
+          "Meningkatkan kadar mineral besi dan kalsium pada lapisan batuan induk",
+          "Menurunkan tingkat keasaman air sungai di daerah aliran sungai bagian hulu",
+          "Menghambat pertumbuhan bakteri pengurai di lantai hutan hujan tropis"
+        ],
+        ans: 0,
+        exp: "Angin membantu penyebaran spora paku-pakuan, biji dandelion, maupun serbuk sari ke habitat baru yang jauh dari induknya."
+      },
+      {
+        q: "Tanaman bakau (Rhizophora sp.) memiliki akar tunjang yang kokoh serta kelenjar ekskresi garam pada daunnya. Adaptasi morfologi dan fisiologi tersebut merupakan respons terhadap kombinasi faktor...",
+        opts: [
+          "Edafik berupa tanah lumpur anaerob berkadar garam tinggi dan pasang surut air laut",
+          "Topografi pegunungan lipatan muda dengan suhu udara di bawah titik beku",
+          "Faktor biotik berupa persaingan cahaya dengan pohon konifer berdaun jarum",
+          "Curah hujan yang sangat rendah di bawah 250 mm per tahun"
+        ],
+        ans: 0,
+        exp: "Ekosistem mangrove berada pada zona pasang surut berlumpur dengan salinitas tinggi dan minim oksigen (edafik pesisir)."
+      },
+      {
+        q: "Mengapa lereng pegunungan yang menghadap arah datangnya angin laut (windward) umumnya memiliki vegetasi jauh lebih lebat dibanding lereng bayangan hujan (leeward)?",
+        opts: [
+          "Terjadi hujan orografis di lereng windward sehingga kelembapan dan ketersediaan air melimpah",
+          "Lereng leeward tidak pernah mendapatkan sinar matahari sepanjang tahun",
+          "Suhu di lereng windward selalu di atas 35°C sehingga mempercepat perkecambahan",
+          "Tanah di lereng leeward tersusun seluruhnya oleh batuan granit kedap air"
+        ],
+        ans: 0,
+        exp: "Massa udara lembap dari laut dipaksa naik oleh pegunungan sehingga mengembun dan turun sebagai hujan orografis di sisi windward."
+      },
+      {
+        q: "Introduksi eceng gondok (Eichhornia crassipes) ke perairan danau di Indonesia menyebabkan pendangkalan dan menurunnya populasi ikan lokal akibat berkurangnya oksigen terlarut. Fenomena ini merupakan contoh pengaruh faktor...",
+        opts: [
+          "Biotik melalui masuknya spesies invasif dan campur tangan manusia",
+          "Geologis akibat pergeseran sesar aktif di dasar danau tektonik",
+          "Klimatik berupa perubahan sudut datang sinar matahari tahunan",
+          "Edafik akibat pelapukan batuan kapur di sekitar tepian danau"
+        ],
+        ans: 0,
+        exp: "Spesies invasif yang dibawa manusia mengubah interaksi biotik (kompetisi ruang, cahaya, dan oksigen) sehingga menekan spesies asli."
+      }
+    ]
+  },
+  {
+    id: 1,
+    code: 'WILAYAH 2',
+    name: 'Kepulauan Harta Karun Indonesia',
+    shortName: 'Nusantara',
+    subtitle: 'Keanekaragaman Flora dan Fauna di Indonesia',
+    badge: 'Penjelajah Nusantara',
+    icon: '🏝️',
+    colorHex: '#0284c7',
+    pos: { x: 220, z: -45 },
+    summaryHTML: `
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-light p-4 rounded-2xl">
+          <h4 class="font-display font-black text-sky-300 text-base mb-2">Peta Zona Fauna Indonesia (Wallace, Weber & Lydekker)</h4>
+          <svg viewBox="0 0 420 180" class="w-full rounded-xl bg-slate-900/90 border border-white/15 p-2">
+            <!-- Sumatra -->
+            <path d="M25,45 L68,95 L55,105 L15,55 Z" fill="#10b981"/>
+            <!-- Jawa -->
+            <path d="M72,118 L135,125 L133,134 L70,127 Z" fill="#10b981"/>
+            <!-- Kalimantan -->
+            <path d="M110,45 L162,42 L168,88 L115,92 Z" fill="#10b981"/>
+            <!-- Sulawesi -->
+            <path d="M192,55 L225,52 L212,75 L228,96 L195,100 L198,78 Z" fill="#f59e0b"/>
+            <!-- Nusa Tenggara -->
+            <path d="M145,127 L245,130 L245,138 L145,135 Z" fill="#f59e0b"/>
+            <!-- Maluku -->
+            <path d="M255,62 L278,60 L276,95 L253,93 Z" fill="#f59e0b"/>
+            <!-- Papua -->
+            <path d="M305,72 L392,82 L392,126 L325,118 L302,92 Z" fill="#38bdf8"/>
+            <!-- Garis Wallace -->
+            <path d="M178,25 L172,95 L140,145" stroke="#ef4444" stroke-width="2.5" stroke-dasharray="5,3" fill="none"/>
+            <text x="148" y="22" fill="#fca5a5" font-size="9" font-weight="bold">Garis Wallace</text>
+            <!-- Garis Weber -->
+            <path d="M242,25 L246,145" stroke="#fde047" stroke-width="2.5" stroke-dasharray="4,3" fill="none"/>
+            <text x="225" y="160" fill="#fef08a" font-size="9" font-weight="bold">Garis Weber</text>
+            <!-- Garis Lydekker -->
+            <path d="M292,35 L290,140" stroke="#c084fc" stroke-width="2.5" stroke-dasharray="4,3" fill="none"/>
+            <text x="282" y="28" fill="#e9d5ff" font-size="9" font-weight="bold">Garis Lydekker</text>
+          </svg>
+          <div class="flex flex-wrap gap-2 mt-2 text-[11px]">
+            <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">■ Asiatis (Barat)</span>
+            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">■ Peralihan / Wallacea</span>
+            <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">■ Australis (Timur)</span>
+          </div>
+        </div>
+        <div class="glass-light p-4 rounded-2xl space-y-2 text-xs">
+          <h4 class="font-display font-black text-amber-300 text-base">Karakteristik 3 Wilayah Biogeografi Indonesia</h4>
+          <p><b class="text-emerald-300">A. Wilayah Barat (Asiatis — Paparan Sunda):</b> Mamalia besar & primata (Gajah Sumatra, Harimau Sumatra, Badak Jawa, Orangutan, Tapir). Flora: <i>Rafflesia arnoldii</i>, bunga bangkai, meranti, rotan.</p>
+          <p><b class="text-amber-300">B. Wilayah Tengah (Peralihan / Wallacea):</b> Fauna endemik unik akibat isolasi laut dalam (Anoa, Babirusa, Komodo, Tarsius, Burung Maleo). Flora: Cendana, eboni, pala, cengkih.</p>
+          <p><b class="text-sky-300">C. Wilayah Timur (Australis — Paparan Sahul):</b> Mamalia berkantung & burung berbulu indah (Cenderawasih, Kasuari, Kanguru pohon, Walabi, Kuskus). Flora: Sagu, matoa, eukaliptus.</p>
+        </div>
+      </div>
+    `,
+    questions: [
+      {
+        q: "Garis khayal yang memisahkan wilayah persebaran fauna Indonesia bagian barat (Asiatis) dengan wilayah Indonesia bagian tengah (Peralihan/Wallacea) melalui Selat Makassar dan Selat Lombok disebut...",
+        opts: [
+          "Garis Wallace",
+          "Garis Weber",
+          "Garis Lydekker",
+          "Garis Khatulistiwa"
+        ],
+        ans: 0,
+        exp: "Alfred Russel Wallace menarik garis batas di Selat Makassar hingga Selat Lombok yang memisahkan fauna bercorak Asia (Paparan Sunda) dengan wilayah Wallacea."
+      },
+      {
+        q: "Pulau Sulawesi memiliki tingkat endemisitas fauna yang sangat tinggi seperti anoa, babirusa, tarsius, dan burung maleo. Faktor geologis utama yang menjelaskan keunikan tersebut adalah...",
+        opts: [
+          "Sulawesi dikelilingi palung laut dalam sehingga tidak pernah menyatu dengan Paparan Sunda maupun Sahul pada zaman es",
+          "Seluruh wilayah Pulau Sulawesi tertutup lapisan es abadi hingga akhir zaman Pleistosen",
+          "Sulawesi memiliki curah hujan paling rendah di seluruh kepulauan Indonesia",
+          "Seluruh fauna di Sulawesi merupakan hasil migrasi langsung dari Benua Amerika"
+        ],
+        ans: 0,
+        exp: "Karena dikelilingi laut dalam (Selat Makassar, Laut Flores, Laut Banda), Sulawesi tetap terisolasi sebagai pulau selama zaman es sehingga spesiesnya berevolusi secara mandiri."
+      },
+      {
+        q: "Manakah kelompok fauna berikut yang seluruhnya termasuk fauna endemik zona Peralihan (Wallacea)?",
+        opts: [
+          "Anoa, babirusa, komodo, dan burung maleo",
+          "Orangutan, harimau sumatra, badak bercula satu, dan tapir",
+          "Cenderawasih, kasuari, kanguru pohon, dan walabi",
+          "Gajah sumatra, bekantan, jalak bali, dan kuskus"
+        ],
+        ans: 0,
+        exp: "Anoa, babirusa, dan maleo (Sulawesi) serta komodo (Nusa Tenggara) adalah ikon satwa endemik kawasan Wallacea."
+      },
+      {
+        q: "Ciri khas utama fauna Indonesia bagian timur (Paparan Sahul/Australis) yang membedakannya dari fauna Indonesia bagian barat adalah...",
+        opts: [
+          "Banyak ditemukan mamalia berkantung (marsupialia), tidak ada kera, dan burung berbulu warna-warni",
+          "Didominasi mamalia berbadan besar seperti gajah, badak, dan banteng",
+          "Banyak ditemukan berbagai jenis primata arboreal dan kucing besar",
+          "Tidak terdapat spesies burung endemik maupun mamalia darat"
+        ],
+        ans: 0,
+        exp: "Zona Australis dicirikan oleh hewan berkantung (kuskus, walabi, kanguru pohon) dan burung berbulu mencolok (cenderawasih, kasuari)."
+      },
+      {
+        q: "Garis Lydekker merupakan garis batas biogeografi yang ditarik di tepi barat...",
+        opts: [
+          "Paparan Sahul (memisahkan kawasan Wallacea dengan wilayah fauna Australis)",
+          "Paparan Sunda (memisahkan Pulau Sumatra dengan Semenanjung Malaya)",
+          "Selat Sunda (memisahkan Pulau Jawa dengan Pulau Sumatra)",
+          "Laut Jawa (memisahkan Pulau Kalimantan dengan Pulau Jawa)"
+        ],
+        ans: 0,
+        exp: "Garis Lydekker mengikuti kontur kedalaman 180–200 meter di tepi barat Paparan Sahul sebagai batas barat zona Australis sejati."
+      },
+      {
+        q: "Tumbuhan khas kawasan Indonesia bagian timur yang menjadi sumber karbohidrat pokok masyarakat Papua dan Maluku sekaligus tumbuh subur di lahan rawa dataran rendah adalah...",
+        opts: [
+          "Sagu (Metroxylon sagu)",
+          "Cendana (Santalum album)",
+          "Rafflesia arnoldii",
+          "Jati (Tectona grandis)"
+        ],
+        ans: 0,
+        exp: "Sagu merupakan flora khas dataran rendah berawa di Maluku dan Papua (wilayah flora Paparan Sahul)."
+      },
+      {
+        q: "Bunga Rafflesia arnoldii yang ditemukan di hutan hujan Sumatra dan Bengkulu memiliki sifat hidup sebagai holoparasit pada tumbuhan inang liana (Tetrastigma). Ciri khas tumbuhan ini adalah...",
+        opts: [
+          "Tidak memiliki akar, batang, maupun daun sejati dan mengeluarkan bau busuk untuk menarik lalat penyerbuk",
+          "Memiliki batang berkayu keras yang digunakan sebagai bahan baku utama kapal pinisi",
+          "Tumbuh subur di padang sabana kering Nusa Tenggara Timur",
+          "Menghasilkan buah manis yang menjadi makanan utama burung kasuari"
+        ],
+        ans: 0,
+        exp: "Rafflesia arnoldii adalah bunga terbesar di dunia yang bersifat parasit obligat tanpa klorofil dan bergantung pada serangga lalat untuk penyerbukan."
+      },
+      {
+        q: "Pada masa glasial (zaman es), permukaan air laut turun sekitar 100–120 meter sehingga Sumatra, Jawa, dan Kalimantan menyatu dengan Benua Asia dalam satu daratan yang disebut...",
+        opts: [
+          "Paparan Sunda (Sunda Shelf)",
+          "Paparan Sahul (Sahul Shelf)",
+          "Zona Abisal Banda",
+          "Busur Kepulauan Mariana"
+        ],
+        ans: 0,
+        exp: "Paparan Sunda menghubungkan Sumatra, Jawa, dan Kalimantan dengan daratan Asia Tenggara sehingga memungkinkan migrasi fauna Asiatis."
+      }
+    ]
+  },
+  {
+    id: 2,
+    code: 'WILAYAH 3',
+    name: 'Dunia Bioma',
+    shortName: 'Dunia Bioma',
+    subtitle: 'Persebaran Bioma di Dunia',
+    badge: 'Ahli Bioma Dunia',
+    icon: '🌲',
+    colorHex: '#f59e0b',
+    pos: { x: 230, z: 210 },
+    summaryHTML: `
+      <div class="space-y-3">
+        <p class="text-xs text-slate-200"><b>Bioma</b> adalah ekosistem daratan luas dengan karakteristik iklim, vegetasi dominan, dan adaptasi fauna yang khas. Klik nama bioma untuk melihat rinciannya:</p>
+        <div class="flex flex-wrap gap-1.5" id="biome-buttons"></div>
+        <div id="biome-detail-box" class="glass-light p-4 rounded-2xl border border-amber-400/30 text-xs space-y-1.5">
+          <div class="font-display font-black text-amber-300 text-base">1. Hutan Hujan Tropis</div>
+          <div><b>Iklim:</b> Curah hujan &gt;2.000 mm/tahun, suhu hangat stabil 25–28°C sepanjang tahun.</div>
+          <div><b>Vegetasi Dominan:</b> Pohon tinggi berkanopi rapat berlapis-lapis, liana, epifit (anggrek), lumut.</div>
+          <div><b>Persebaran:</b> Cekungan Amazon (Amerika Selatan), Cekungan Kongo (Afrika), dan Indonesia.</div>
+        </div>
+      </div>
+    `,
+    questions: [
+      {
+        q: "Bioma yang terletak di sekitar lingkar Arktik (lintang tinggi), bersuhu sangat dingin, tidak memiliki pohon tinggi karena lapisan tanah bawahnya membeku abadi (permafrost), dan didominasi lumut serta lichen adalah...",
+        opts: [
+          "Bioma Tundra",
+          "Bioma Taiga",
+          "Bioma Sabana",
+          "Bioma Hutan Gugur"
+        ],
+        ans: 0,
+        exp: "Tundra memiliki lapisan permafrost yang menghalangi akar pohon besar tumbuh sehingga vegetasinya berupa lumut kerak (lichen), lumut daun, dan semak kerdil."
+      },
+      {
+        q: "Bioma Taiga (hutan boreal) yang membentang luas di Kanada, Rusia, dan Siberia didominasi oleh tumbuhan konifer berdaun jarum seperti pinus dan cemara. Adaptasi daun berbentuk jarum berlapis lilin bertujuan untuk...",
+        opts: [
+          "Mengurangi penguapan air dan menahan beban tumpukan salju selama musim dingin panjang",
+          "Menampung air hujan sebanyak mungkin saat musim kemarau ekstrem",
+          "Menarik perhatian serangga penyerbuk di tengah padang pasir",
+          "Mempercepat pengguguran seluruh daun secara serentak pada musim panas"
+        ],
+        ans: 0,
+        exp: "Daun jarum berlapis kutikula lilin meminimalkan transpirasi di udara dingin kering serta mencegah patahnya ranting akibat beban salju."
+      },
+      {
+        q: "Perbedaan mendasar antara bioma Sabana dan bioma Stepa terletak pada...",
+        opts: [
+          "Sabana berupa padang rumput yang diselingi pepohonan tersebar (seperti akasia), sedangkan stepa didominasi hamparan rumput tanpa pohon",
+          "Sabana berada di daerah kutub bersalju, sedangkan stepa berada di garis khatulistiwa",
+          "Sabana memiliki curah hujan di atas 3.000 mm/tahun, sedangkan stepa berada di dasar laut",
+          "Sabana hanya terdapat di Eropa Barat, sedangkan stepa hanya di Pulau Kalimantan"
+        ],
+        ans: 0,
+        exp: "Sabana (seperti di Afrika Timur dan Nusa Tenggara) memiliki pohon yang tumbuh jarang di antara rumput tinggi, sedangkan stepa murni padang rumput."
+      },
+      {
+        q: "Pada bioma hutan gugur daerah sedang (temperate deciduous forest) di Eropa dan Amerika Utara bagian timur, pepohonan menggugurkan daunnya menjelang musim gugur/dingin dengan tujuan...",
+        opts: [
+          "Mengurangi penguapan dan menghemat energi saat air tanah membeku",
+          "Meningkatkan kecepatan fotosintesis di bawah lapisan salju tebal",
+          "Menghindari serangan hama belalang gurun pada musim hujan",
+          "Menyerap lebih banyak gas karbon dioksida selama malam hari"
+        ],
+        ans: 0,
+        exp: "Pengguguran daun (meranggas) mencegah kehilangan air berlebih ketika suhu turun dan air sulit diserap akar."
+      },
+      {
+        q: "Tumbuhan kaktus di bioma gurun memiliki batang tebal berdaging, akar sangat panjang menjalar luas, dan daun termodifikasi menjadi duri. Strategi ini merupakan bentuk adaptasi terhadap...",
+        opts: [
+          "Curah hujan sangat rendah (<250 mm/tahun) dan tingkat penguapan yang sangat tinggi",
+          "Genangan air rawa pasang surut dengan kadar garam tinggi",
+          "Kelembapan udara jenuh mencapai 95% sepanjang tahun",
+          "Kemiringan lereng curam pada ketinggian di atas 4.000 mdpl"
+        ],
+        ans: 0,
+        exp: "Kaktus menyimpan cadangan air di batang sukulen dan memperkecil luas permukaan daun menjadi duri untuk menekan transpirasi di gurun."
+      },
+      {
+        q: "Bioma Hutan Mediterania yang terdapat di sekitar Laut Tengah (Eropa Selatan dan Afrika Utara) memiliki pola iklim unik berupa...",
+        opts: [
+          "Musim panas yang terik dan kering, sedangkan musim dingin cenderung sejuk dan basah",
+          "Hujan lebat setiap sore sepanjang tahun tanpa mengenal musim kemarau",
+          "Suhu di bawah -30°C selama sembilan bulan berturut-turut",
+          "Angin topan salju yang bertiup setiap hari di sepanjang garis pantai"
+        ],
+        ans: 0,
+        exp: "Iklim Mediterania memiliki musim panas kering dan musim dingin basah sehingga vegetasinya berupa semak sklerofil (maquis/chaparral) tahan kering."
+      },
+      {
+        q: "Di Indonesia bagian tenggara seperti Pulau Sumba dan Taman Nasional Baluran (Jawa Timur), berkembang bioma sabana tropis. Kondisi iklim yang memicu terbentuknya bioma tersebut adalah...",
+        opts: [
+          "Musim kemarau yang lebih panjang dan curah hujan tahunan lebih rendah dibanding Indonesia bagian barat",
+          "Letaknya yang berada tepat di jalur puncak gunung berapi bersalju abadi",
+          "Curah hujan tahunan melebihi 4.500 mm dengan kelembapan konstan",
+          "Pengaruh arus laut dingin dari Samudra Arktik sepanjang tahun"
+        ],
+        ans: 0,
+        exp: "Nusa Tenggara dan ujung timur Jawa mengalami musim kemarau panjang akibat angin muson tenggara kering dari benua Australia."
+      },
+      {
+        q: "Jika seseorang mendaki Pegunungan Himalaya atau Andes dari kaki gunung hingga ke puncak bersalju, perubahan jenis vegetasi dari hutan tropis/subtropis hingga lumut alpin menunjukkan bahwa...",
+        opts: [
+          "Bioma pegunungan (alpin) mencerminkan variasi zonasi iklim berdasarkan ketinggian tempat",
+          "Ketinggian tempat tidak berpengaruh terhadap suhu maupun jenis tumbuhan",
+          "Semakin tinggi suatu gunung, curah hujan dan suhu udara selalu meningkat tajam",
+          "Semua puncak gunung tinggi di dunia didominasi oleh hutan mangrove"
+        ],
+        ans: 0,
+        exp: "Zonasi vertikal bioma pegunungan menyerupai perubahan bioma secara horizontal dari khatulistiwa menuju kutub akibat penurunan suhu."
+      }
+    ]
+  },
+  {
+    id: 3,
+    code: 'WILAYAH 4',
+    name: 'Ekspedisi Zoologi Dunia',
+    shortName: 'Zoologi Dunia',
+    subtitle: 'Wilayah Persebaran Hewan di Dunia (Alfred Russel Wallace)',
+    badge: 'Zoologis Dunia',
+    icon: '🦁',
+    colorHex: '#ea580c',
+    pos: { x: -20, z: 260 },
+    summaryHTML: `
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="glass-light p-4 rounded-2xl">
+          <h4 class="font-display font-black text-orange-300 text-base mb-2">Peta 6 Wilayah Zoogeografi Dunia (Klik Wilayah)</h4>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="zoo-buttons"></div>
+          <div id="zoo-detail-box" class="mt-3 bg-slate-900/85 p-3.5 rounded-xl border border-orange-400/30 text-xs space-y-1">
+            <div class="font-black text-orange-300">1. Wilayah Neartik</div>
+            <div><b>Cakupan:</b> Amerika Utara (Amerika Serikat, Kanada, Greenland, Meksiko Utara).</div>
+            <div><b>Fauna Khas:</b> Bison, beruang grizzly, rakun, kalkun liar, muskox, antelop bertanduk cabang.</div>
+          </div>
+        </div>
+        <div class="glass-light p-4 rounded-2xl text-xs space-y-2">
+          <h4 class="font-display font-black text-emerald-300 text-base">Mengapa Fauna Setiap Benua Berbeda?</h4>
+          <p>Alfred Russel Wallace membagi persebaran fauna daratan dunia menjadi <b>6 wilayah zoogeografi</b> berdasarkan sejarah pergerakan benua (<i>Pangea → Laurasia & Gondwana</i>) dan rintangan geografis (<i>geographical barriers</i>):</p>
+          <ul class="space-y-1 text-slate-200">
+            <li>• <b>Gurun Sahara</b> memisahkan Paleartik (Afrika Utara) dengan Ethiopian (Afrika Sub-Sahara).</li>
+            <li>• <b>Pegunungan Himalaya</b> membatasi Paleartik dengan wilayah Oriental.</li>
+            <li>• <b>Isolasi Benua Australia</b> menjaga kelestarian hewan berkantung (marsupial) dan monotremata.</li>
+          </ul>
+        </div>
+      </div>
+    `,
+    questions: [
+      {
+        q: "Wilayah zoogeografi yang mencakup Amerika Tengah dan Amerika Selatan serta menjadi habitat alami bagi jaguar, llama, kapibara, armadillo, dan ular anaconda adalah...",
+        opts: [
+          "Wilayah Neotropik",
+          "Wilayah Neartik",
+          "Wilayah Paleartik",
+          "Wilayah Ethiopian"
+        ],
+        ans: 0,
+        exp: "Wilayah Neotropik meliputi Amerika Tengah, Amerika Selatan, dan Kepulauan Karibia dengan fauna khas seperti jaguar, llama, kapibara, dan kukang."
+      },
+      {
+        q: "Bentang alam raksasa yang menjadi rintangan geografis alami pemisah antara wilayah zoogeografi Paleartik (Afrika bagian utara) dengan wilayah Ethiopian/Afrotropik adalah...",
+        opts: [
+          "Gurun Sahara",
+          "Pegunungan Andes",
+          "Selat Bering",
+          "Gurun Gobi"
+        ],
+        ans: 0,
+        exp: "Gurun Sahara yang sangat luas dan gersang menghambat migrasi hewan darat sehingga fauna Afrika Utara lebih mirip Eropa (Paleartik)."
+      },
+      {
+        q: "Manakah pasangan fauna dan wilayah zoogeografinya yang tepat berikut ini?",
+        opts: [
+          "Bison dan beruang grizzly — Wilayah Neartik",
+          "Jerapah dan zebra — Wilayah Neotropik",
+          "Kanguru dan platipus — Wilayah Oriental",
+          "Orangutan dan harimau — Wilayah Ethiopian"
+        ],
+        ans: 0,
+        exp: "Bison Amerika dan beruang grizzly adalah fauna khas wilayah Neartik (Amerika Utara)."
+      },
+      {
+        q: "Pulau Madagaskar dimasukkan ke dalam wilayah zoogeografi Ethiopian (Afrotropik), namun memiliki fauna primata primitif endemik yang tidak ditemukan di daratan utama Afrika, yaitu...",
+        opts: [
+          "Lemur",
+          "Orangutan",
+          "Simpanse",
+          "Tarsius"
+        ],
+        ans: 0,
+        exp: "Lemur berevolusi secara terisolasi di Pulau Madagaskar setelah terpisah dari daratan utama Afrika jutaan tahun lalu."
+      },
+      {
+        q: "Wilayah zoogeografi terluas di dunia yang mencakup seluruh Benua Eropa, Afrika bagian utara, serta sebagian besar Benua Asia di sebelah utara Pegunungan Himalaya adalah...",
+        opts: [
+          "Wilayah Paleartik",
+          "Wilayah Oriental",
+          "Wilayah Australian",
+          "Wilayah Neartik"
+        ],
+        ans: 0,
+        exp: "Wilayah Paleartik meliputi Eurasia bagian utara dan Afrika Utara dengan fauna seperti serigala, rusa kutub, beruang cokelat, dan panda."
+      },
+      {
+        q: "Platipus dan ekidna merupakan mamalia bertelur (monotremata) yang sangat langka dan hanya ditemukan di wilayah zoogeografi...",
+        opts: [
+          "Australian",
+          "Neartik",
+          "Paleartik",
+          "Ethiopian"
+        ],
+        ans: 0,
+        exp: "Mamalia purba bertelur (monotremata) seperti platipus hanya bertahan hidup di wilayah Australian akibat isolasi benua sejak pecahnya Gondwana."
+      },
+      {
+        q: "Negara India, Thailand, Malaysia, Filipina, dan Indonesia bagian barat termasuk ke dalam wilayah zoogeografi...",
+        opts: [
+          "Oriental",
+          "Paleartik",
+          "Australian",
+          "Neotropik"
+        ],
+        ans: 0,
+        exp: "Wilayah Oriental mencakup Asia Selatan dan Asia Tenggara (hingga batas Garis Wallace) dengan fauna khas harimau, gajah asia, orangutan, dan badak."
+      },
+      {
+        q: "Pada masa lampau, wilayah Neartik dan Paleartik pernah terhubung melalui jembatan darat di Selat Bering (Beringia) saat permukaan laut surut. Dampak biogeografis dari peristiwa tersebut adalah...",
+        opts: [
+          "Adanya kemiripan beberapa kerabat fauna seperti beruang, rusa besar (moose/elk), dan serigala di Amerika Utara dan Eurasia",
+          "Seluruh fauna Australia bermigrasi menuju gurun pasir di Amerika Selatan",
+          "Punahnya seluruh jenis burung pemangsa di Benua Afrika dan Asia",
+          "Terbentuknya hutan hujan tropis di seluruh daratan Greenland"
+        ],
+        ans: 0,
+        exp: "Jembatan darat Beringia memungkinkan pertukaran fauna antara Paleartik dan Neartik sehingga keduanya sering dikelompokkan sebagai zona Holarktik."
+      }
+    ]
+  },
+  {
+    id: 4,
+    code: 'WILAYAH 5',
+    name: 'Kota Kehidupan & Manfaat Hayati',
+    shortName: 'Manfaat Hayati',
+    subtitle: 'Manfaat Flora dan Fauna bagi Kehidupan Manusia',
+    badge: 'Sahabat Kehidupan',
+    icon: '🌾',
+    colorHex: '#16a34a',
+    pos: { x: -235, z: 145 },
+    summaryHTML: `
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+        <div class="glass-light p-3.5 rounded-2xl">
+          <div class="font-display font-black text-amber-300 text-sm mb-1">1. Bidang Pangan & Ekonomi</div>
+          <p class="text-slate-200">Sumber karbohidrat & protein (padi, jagung, sagu, ikan, ternak) serta komoditas ekspor dan bahan baku industri (karet, rotan, kayu jati, kelapa sawit berkelanjutan).</p>
+        </div>
+        <div class="glass-light p-3.5 rounded-2xl">
+          <div class="font-display font-black text-emerald-300 text-sm mb-1">2. Bidang Kesehatan & Farmasi</div>
+          <p class="text-slate-200">Tanaman obat tradisional & biofarmaka seperti kina (antimalaria), jahe merah, kunyit, temulawak, kumis kucing, dan pasak bumi.</p>
+        </div>
+        <div class="glass-light p-3.5 rounded-2xl">
+          <div class="font-display font-black text-sky-300 text-sm mb-1">3. Bidang Ekologi (Jasa Lingkungan)</div>
+          <p class="text-slate-200">Penyerap karbon dioksida, penghasil oksigen, pengatur tata air & pencegah banjir/erosi, penjaga kesuburan tanah, serta penyerbukan alami oleh lebah/kupu-kupu.</p>
+        </div>
+        <div class="glass-light p-3.5 rounded-2xl">
+          <div class="font-display font-black text-purple-300 text-sm mb-1">4. Pendidikan & Penelitian</div>
+          <p class="text-slate-200">Laboratorium alam, sumber plasma nutfah (genetik) untuk pemuliaan varietas tanaman tahan hama dan perubahan iklim.</p>
+        </div>
+        <div class="glass-light p-3.5 rounded-2xl sm:col-span-2">
+          <div class="font-display font-black text-orange-300 text-sm mb-1">5. Sosial, Budaya & Ekowisata</div>
+          <p class="text-slate-200">Identitas budaya dan kearifan lokal (seperti sistem irigasi <b>Subak</b> di Bali, upacara adat, flora-fauna maskot daerah) serta pengembangan <b>ekowisata</b> berbasis pelestarian alam.</p>
+        </div>
+      </div>
+    `,
+    questions: [
+      {
+        q: "Hutan mangrove di kawasan pesisir berperan menahan gelombang pasang, mencegah abrasi pantai, menyerap karbon biru (blue carbon), dan menjadi tempat pemijahan ikan. Fungsi tersebut menunjukkan manfaat keanekaragaman hayati dalam bidang...",
+        opts: [
+          "Ekologi (jasa ekosistem)",
+          "Farmasi dan kosmetika",
+          "Pertambangan mineral logam",
+          "Transportasi antarpulau"
+        ],
+        ans: 0,
+        exp: "Perlindungan pantai dari abrasi, penyerapan karbon, dan penyediaan habitat pemijahan merupakan jasa ekologis vital ekosistem mangrove."
+      },
+      {
+        q: "Kulit batang pohon kina (Cinchona sp.) yang dibudidayakan di dataran tinggi Jawa Barat dimanfaatkan sebagai bahan baku obat antimalaria. Hal ini membuktikan manfaat keanekaragaman flora dalam bidang...",
+        opts: [
+          "Kesehatan dan penelitian farmasi",
+          "Bahan bakar fosil terbarukan",
+          "Konstruksi jembatan baja",
+          "Pengendalian erosi glasial"
+        ],
+        ans: 0,
+        exp: "Senyawa kuinin pada kulit pohon kina merupakan salah satu penemuan obat penting dari kekayaan flora tropis."
+      },
+      {
+        q: "Sistem pengelolaan pengairan sawah terasering Subak di Bali yang memadukan kelestarian sumber daya air, keanekaragaman varietas padi lokal, dan nilai gotong royong masyarakat merupakan contoh manfaat keanekaragaman hayati di bidang...",
+        opts: [
+          "Sosial budaya, kearifan lokal, dan ketahanan pangan berkelanjutan",
+          "Eksploitasi industri berat berbasis ekspor kayu gelondongan",
+          "Monokultur skala besar tanpa memperhatikan siklus hidrologi",
+          "Alih fungsi lahan pertanian menjadi kawasan permukiman padat"
+        ],
+        ans: 0,
+        exp: "Subak (Warisan Budaya Dunia UNESCO) mencerminkan harmoni antara pemanfaatan sumber daya hayati pangan dengan budaya dan ekologi."
+      },
+      {
+        q: "Penurunan populasi lebah madu dan kupu-kupu liar akibat penggunaan pestisida berlebihan dapat menurunkan hasil panen buah-buahan secara drastis. Mengapa hal ini terjadi?",
+        opts: [
+          "Serangga tersebut berperan sebagai polinator (penyerbuk) alami bagi tumbuhan berbunga",
+          "Lebah dan kupu-kupu merupakan pemangsa utama akar tanaman buah",
+          "Kotoran kupu-kupu adalah satu-satunya sumber nitrogen di atmosfer",
+          "Tanaman buah hanya dapat berfotosintesis jika terdapat sarang lebah di batangnya"
+        ],
+        ans: 0,
+        exp: "Sekitar 75% tanaman pangan dunia bergantung pada hewan penyerbuk (lebah, kupu-kupu, kelelawar) untuk menghasilkan buah dan biji."
+      },
+      {
+        q: "Keberadaan varietas padi lokal yang tahan kekeringan dan tahan hama wereng sangat berharga bagi para ilmuwan pertanian karena berfungsi sebagai...",
+        opts: [
+          "Sumber plasma nutfah (keanekaragaman genetik) untuk perakitan bibit unggul masa depan",
+          "Bahan bakar utama pembangkit listrik tenaga uap",
+          "Pengganti seluruh pupuk organik dan air irigasi di lahan gambut",
+          "Penghambat pertumbuhan mikroorganisme pengurai tanah"
+        ],
+        ans: 0,
+        exp: "Plasma nutfah menyimpan sifat genetik unggul yang dibutuhkan untuk menghadapi perubahan iklim dan serangan penyakit tanaman baru."
+      },
+      {
+        q: "Praktik penebangan hutan secara tebang habis (clear cutting) untuk perkebunan monokultur jangka pendek memang meningkatkan pendapatan sesaat, tetapi menimbulkan kerugian jangka panjang berupa...",
+        opts: [
+          "Hilangnya daya serap air tanah, meningkatnya risiko banjir-longsor, dan punahnya spesies lokal",
+          "Meningkatnya keanekaragaman spesies mamalia besar di sekitar perkebunan",
+          "Menurunnya suhu rata-rata global secara drastis di wilayah khatulistiwa",
+          "Bertambahnya ketebalan lapisan humus subur setiap tahun secara alami"
+        ],
+        ans: 0,
+        exp: "Eksploitasi berlebihan merusak fungsi hidrologis hutan dan menghancurkan habitat alami ribuan spesies."
+      },
+      {
+        q: "Pengembangan ekowisata pengamatan burung cenderawasih di Raja Ampat dan Papua yang melibatkan masyarakat adat sebagai pemandu wisata merupakan contoh pemanfaatan hayati yang berkelanjutan karena...",
+        opts: [
+          "Memberikan manfaat ekonomi bagi warga lokal sekaligus menjaga kelestarian habitat satwa di alam",
+          "Menangkap seluruh burung cenderawasih untuk dijual sebagai hewan peliharaan",
+          "Membuka hutan lindung menjadi kawasan pertambangan terbuka",
+          "Mengganti seluruh hutan alami dengan bangunan hotel bertingkat"
+        ],
+        ans: 0,
+        exp: "Ekowisata menyelaraskan peningkatan kesejahteraan ekonomi masyarakat lokal dengan perlindungan ekosistem alami."
+      },
+      {
+        q: "Pemanfaatan rotan, damar, getah jelutung, dan madu hutan oleh masyarakat sekitar hutan tanpa menebang pohon induknya dikenal sebagai pemanfaatan...",
+        opts: [
+          "Hasil Hutan Bukan Kayu (HHBK) yang ramah lingkungan dan berkelanjutan",
+          "Eksploitasi kayu komersial skala industri berat",
+          "Konversi lahan hutan menjadi kawasan industri kimia",
+          "Perburuan satwa dilindungi secara terkendali"
+        ],
+        ans: 0,
+        exp: "HHBK menjaga tegakan pohon tetap utuh sehingga fungsi ekologis hutan tetap berjalan sementara masyarakat memperoleh pendapatan."
+      }
+    ]
+  },
+  {
+    id: 5,
+    code: 'WILAYAH 6',
+    name: 'Misi Penyelamatan Biodiversitas',
+    shortName: 'Konservasi',
+    subtitle: 'Upaya Konservasi Keanekaragaman Hayati',
+    badge: 'Pahlawan Konservasi',
+    icon: '🛡️',
+    colorHex: '#0d9488',
+    pos: { x: -210, z: -150 },
+    summaryHTML: `
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+        <div class="glass-light p-4 rounded-2xl space-y-2">
+          <h4 class="font-display font-black text-teal-300 text-base">Konservasi In Situ vs Ex Situ</h4>
+          <p><b class="text-emerald-300">1. Konservasi In Situ:</b> Pelestarian flora dan fauna langsung di dalam habitat aslinya.<br>
+          <i>Contoh:</i> TN Ujung Kulon (Badak Jawa), TN Komodo, TN Gunung Leuser (Orangutan Sumatra), TN Lore Lindu (Anoa & Maleo), TN Wasur.</p>
+          <p><b class="text-amber-300">2. Konservasi Ex Situ:</b> Pelestarian flora dan fauna di luar habitat aslinya melalui pengelolaan intensif.<br>
+          <i>Contoh:</i> Kebun Raya Bogor, Kebun Binatang Konservasi, Pusat Rehabilitasi Satwa, Kebun Plasma Nutfah, dan Bank Benih.</p>
+        </div>
+        <div class="glass-light p-4 rounded-2xl space-y-2">
+          <h4 class="font-display font-black text-amber-300 text-base">Simulasi Keputusan Penjaga Biodiversitas</h4>
+          <p class="text-slate-200"><b>Kasus:</b> Populasi <b>Anoa</b> di Sulawesi menurun akibat perambahan hutan dan perburuan jerat. Pilih tindakan terbaik:</p>
+          <div class="space-y-1.5" id="conservation-sim-btns">
+            <button onclick="evalConservationSim(0)" class="w-full text-left p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-white/15">A. Menangkap seluruh anoa liar untuk dipindahkan ke kandang kota.</button>
+            <button onclick="evalConservationSim(1)" class="w-full text-left p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-white/15">B. Memperkuat patroli anti-jerat di Taman Nasional Lore Lindu, merestorasi koridor hutan, dan memberdayakan warga sekitar.</button>
+            <button onclick="evalConservationSim(2)" class="w-full text-left p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-white/15">C. Membuka jalur jalan raya membelah inti hutan agar mudah dipantau kendaraan.</button>
+          </div>
+          <div id="conservation-sim-feedback" class="hidden p-2.5 rounded-xl text-[11px]"></div>
+        </div>
+      </div>
+    `,
+    questions: [
+      {
+        q: "Pelestarian badak bercula satu (Rhinoceros sondaicus) langsung di habitat alaminya di Taman Nasional Ujung Kulon, Banten, merupakan bentuk konservasi...",
+        opts: [
+          "In situ",
+          "Ex situ",
+          "Kultur jaringan laboratorium",
+          "Bank benih beku"
+        ],
+        ans: 0,
+        exp: "Konservasi in situ melindungi spesies beserta ekosistem aslinya di alam liar, seperti pada Taman Nasional, Cagar Alam, dan Suaka Margasatwa."
+      },
+      {
+        q: "Manakah pasangan kawasan konservasi dan satwa endemik utama yang dilindunginya secara tepat?",
+        opts: [
+          "Taman Nasional Gunung Leuser — Orangutan Sumatra dan Harimau Sumatra",
+          "Taman Nasional Ujung Kulon — Komodo dan Burung Maleo",
+          "Taman Nasional Komodo — Gajah Sumatra dan Bekantan",
+          "Taman Nasional Wasur — Badak Jawa dan Anoa"
+        ],
+        ans: 0,
+        exp: "TN Gunung Leuser di Aceh dan Sumatra Utara merupakan benteng utama pelestarian orangutan sumatra, harimau, gajah, dan badak sumatra."
+      },
+      {
+        q: "Kebun Raya Bogor mengoleksi ribuan jenis tumbuhan langka dari seluruh Indonesia untuk penelitian, pendidikan, dan perbanyakan bibit di luar habitat aslinya. Upaya ini termasuk konservasi...",
+        opts: [
+          "Ex situ",
+          "In situ",
+          "Zona inti cagar alam",
+          "Suaka perburuan"
+        ],
+        ans: 0,
+        exp: "Kebun raya, kebun binatang konservasi, penangkaran, dan bank benih merupakan bentuk pelestarian di luar habitat asli (ex situ)."
+      },
+      {
+        q: "Fragmentasi hutan akibat pembangunan jalan yang membelah habitat orangutan dapat memutus pergerakan dan pertukaran genetik antarpopulasi. Solusi ekologis terbaik untuk mengatasi hal tersebut adalah...",
+        opts: [
+          "Membangun koridor satwa (jembatan kanopi/jalur hijau penghubung) dan merestorasi hutan penyangga",
+          "Memburu seluruh orangutan di salah satu sisi jalan agar tidak menyeberang",
+          "Menebang seluruh pohon di sepanjang sisi jalan sejauh 5 kilometer",
+          "Melepaskan predator baru ke dalam kawasan hutan yang terfragmentasi"
+        ],
+        ans: 0,
+        exp: "Koridor satwa menghubungkan kembali kantong-kantong habitat yang terpisah sehingga satwa dapat mencari makan dan berkembang biak dengan aman."
+      },
+      {
+        q: "Ancaman utama yang menyebabkan kerusakan ekosistem gambut dan hilangnya habitat orangutan serta harimau di Sumatra dan Kalimantan pada musim kemarau panjang adalah...",
+        opts: [
+          "Pembukaan lahan dengan cara membakar (kebakaran hutan dan lahan) serta pengeringan kanal gambut",
+          "Terjadinya hujan salju lebat yang membekukan kanopi hutan",
+          "Intrusi lava dingin dari gunung berapi bawah laut",
+          "Meningkatnya populasi burung pemakan serangga di tajuk pohon"
+        ],
+        ans: 0,
+        exp: "Pengeringan lahan gambut membuat gambut mudah terbakar hebat saat kemarau dan memusnahkan keanekaragaman hayati di atasnya."
+      },
+      {
+        q: "Mengapa pelibatan masyarakat lokal dan masyarakat adat sangat menentukan keberhasilan program konservasi taman nasional?",
+        opts: [
+          "Masyarakat lokal memiliki kearifan menjaga alam dan menjadi penjaga terdepan jika memperoleh manfaat ekonomi berkelanjutan",
+          "Masyarakat adat diberi izin penuh untuk memperjualbelikan seluruh satwa dilindungi",
+          "Kawasan konservasi dapat dialihkan seluruhnya menjadi kawasan industri pertambangan",
+          "Petugas konservasi tidak lagi diperlukan apabila warga sudah tinggal di zona inti"
+        ],
+        ans: 0,
+        exp: "Konservasi partisipatif mengubah masyarakat sekitar dari potensi perambah menjadi mitra utama penjaga kelestarian hutan."
+      },
+      {
+        q: "Perbedaan fungsi pokok antara Cagar Alam dan Taman Nasional di Indonesia adalah...",
+        opts: [
+          "Taman Nasional dikelola dengan sistem zonasi sehingga dapat dimanfaatkan untuk penelitian, pendidikan, dan ekowisata terbatas, sedangkan Cagar Alam sangat ketat untuk perlindungan alami dan penelitian",
+          "Cagar Alam bebas digunakan untuk perburuan satwa, sedangkan Taman Nasional untuk perkebunan sawit",
+          "Taman Nasional hanya berada di luar negeri, sedangkan Cagar Alam hanya di kota besar",
+          "Cagar Alam dikhususkan untuk hewan ternak, sedangkan Taman Nasional untuk tanaman hias"
+        ],
+        ans: 0,
+        exp: "Taman Nasional memiliki zona inti, zona rimba, dan zona pemanfaatan (ekowisata/edukasi), sedangkan Cagar Alam mengutamakan keutuhan alamiah yang ketat."
+      },
+      {
+        q: "Langkah strategis pertama dalam merehabilitasi lahan bekas tambang atau hutan gundul yang mengalami erosi berat sebelum ditanami pohon klimaks adalah...",
+        opts: [
+          "Memperbaiki struktur kesuburan tanah dan menanam tanaman penutup tanah (cover crop) serta spesies pionir tahan lahan kritis",
+          "Langsung melepaskan ratusan satwa karnivora besar ke lahan tandus tersebut",
+          "Menutup seluruh permukaan tanah dengan lapisan beton kedap air",
+          "Membakar sisa semak belukar yang baru tumbuh agar tanah menjadi rata"
+        ],
+        ans: 0,
+        exp: "Restorasi ekosistem dimulai dari pemulihan tanah dan penanaman vegetasi pionir untuk menahan erosi serta menciptakan iklim mikro bagi pohon hutan."
+      }
+    ]
+  }
+];
+
+const BIOMES_LIST = [
+  { name: '1. Hutan Hujan Tropis', climate: 'Curah hujan tinggi (>2.000 mm/th), suhu hangat 25–28°C sepanjang tahun.', veg: 'Pohon tinggi berkanopi lebat berlapis, liana, epifit (anggrek).', loc: 'Amazon, Cekungan Kongo, Indonesia.' },
+  { name: '2. Hutan Musim', climate: 'Memiliki musim hujan dan musim kemarau yang tegas.', veg: 'Pohon menggugurkan daun saat kemarau (jati, mahoni, angsana).', loc: 'Asia Selatan & Asia Tenggara (Jawa Timur, India).' },
+  { name: '3. Hutan Gugur Temperate', climate: 'Iklim sedang dengan 4 musim (semi, panas, gugur, dingin).', veg: 'Pohon berdaun lebar menggugurkan daun di musim gugur (oak, maple).', loc: 'Eropa Barat, Asia Timur, Amerika Utara Timur.' },
+  { name: '4. Taiga (Hutan Boreal)', climate: 'Musim dingin sangat panjang & bersalju, musim panas singkat.', veg: 'Tumbuhan konifer berdaun jarum (pinus, cemara, spruce).', loc: 'Kanada, Rusia, Siberia, Skandinavia.' },
+  { name: '5. Tundra', climate: 'Suhu sangat rendah di bawah titik beku, terdapat lapisan permafrost.', veg: 'Lumut kerak (lichen), lumut daun, rumput kerdil tanpa pohon.', loc: 'Kawasan Arktik (Lingkar Kutub Utara).' },
+  { name: '6. Sabana', climate: 'Tropis/subtropis dengan musim kemarau panjang.', veg: 'Padang rumput luas diselingi pohon tersebar (akasia, palem).', loc: 'Afrika Timur (Serengeti), Nusa Tenggara (Sumba).' },
+  { name: '7. Stepa (Padang Rumput)', climate: 'Curah hujan relatif rendah (250–500 mm/th), semi-arid.', veg: 'Hamparan rumput pendek hingga sedang tanpa pepohonan.', loc: 'Asia Tengah, Prairi Amerika Utara, Pampa.' },
+  { name: '8. Gurun', climate: 'Curah hujan sangat rendah (<250 mm/th), amplitudo suhu harian ekstrem.', veg: 'Vegetasi xerofit jarang (kaktus, kurma, semak berduri).', loc: 'Sahara, Gobi, Gurun Australia, Atacama.' },
+  { name: '9. Hutan Mediterania', climate: 'Musim panas terik dan kering; musim dingin sejuk dan basah.', veg: 'Semak belukar tahan kering berdaun keras (zaitun, maquis).', loc: 'Pesisir Laut Tengah (Mediterania), California.' },
+  { name: '10. Bioma Pegunungan (Alpin)', climate: 'Suhu menurun seiring bertambahnya ketinggian (gradien termometrik).', veg: 'Berubah bertingkat menurut elevasi hingga lumut alpin & salju.', loc: 'Pegunungan Himalaya, Andes, Puncak Jaya.' }
+];
+
+const ZOOGEO_LIST = [
+  { name: '1. Wilayah Neartik', area: 'Amerika Utara (AS, Kanada, Greenland, Meksiko Utara).', fauna: 'Bison, beruang grizzly, rakun, kalkun liar, muskox.' },
+  { name: '2. Wilayah Neotropik', area: 'Amerika Tengah, Amerika Selatan, dan Kepulauan Karibia.', fauna: 'Jaguar, llama, kapibara, armadillo, ular anaconda, tukan.' },
+  { name: '3. Wilayah Paleartik', area: 'Eropa, Afrika Utara, dan Asia sebelah utara Himalaya.', fauna: 'Serigala, rusa kutub, rubah merah, beruang cokelat, panda.' },
+  { name: '4. Wilayah Ethiopian', area: 'Afrika di selatan Gurun Sahara dan Pulau Madagaskar.', fauna: 'Jerapah, zebra, singa, gajah afrika, kuda nil, lemur.' },
+  { name: '5. Wilayah Oriental', area: 'Asia Selatan dan Asia Tenggara (hingga Garis Wallace).', fauna: 'Harimau, gajah asia, orangutan, badak asia, merak.' },
+  { name: '6. Wilayah Australian', area: 'Australia, Papua, Selandia Baru, dan kepulauan sekitarnya.', fauna: 'Kanguru, koala, kasuari, cenderawasih, platipus.' }
+];
+
+// ============================================================================
+// 2. GAME STATE & STORAGE MANAGEMENT
+// ============================================================================
+const STORAGE_KEY_RECORDS = 'biodiversity_3d_teacher_records_v1';
+const STORAGE_KEY_ACTIVE = 'biodiversity_3d_active_session_v1';
+
+let state = {
+  started: false,
+  student: { name: '', className: '', absen: '', outfit: '#10b981' },
+  startTime: null,
+  endTime: null,
+  unlockedZone: 0,
+  completedZones: [false, false, false, false, false, false],
+  minigameDone: [false, false, false, false, false, false],
+  zoneScores: [0, 0, 0, 0, 0, 0],
+  // answers[zIdx][qIdx] = { chosen: number, correct: boolean, shuffledOpts: string[], correctIdx: number }
+  answers: {},
+  xp: 0,
+  currentModalZone: 0,
+  currentTab: 'materi',
+  currentQuizIndex: 0
+};
+
+function switchZoneTab(tab) {
+  state.currentTab = tab;
+  const btnMat = document.getElementById('tab-btn-materi');
+  const btnMini = document.getElementById('tab-btn-minigame');
+  const btnKuis = document.getElementById('tab-btn-kuis');
+  if (btnMat && btnMini && btnKuis) {
+    btnMat.className = tab === 'materi'
+      ? 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950 transition'
+      : 'px-3 py-1.5 rounded-xl text-xs font-extrabold glass-light text-white hover:bg-white/15 transition';
+    btnMini.className = tab === 'minigame'
+      ? 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-sky-400 text-slate-950 transition'
+      : 'px-3 py-1.5 rounded-xl text-xs font-extrabold glass-light text-sky-200 hover:bg-white/15 transition';
+    btnKuis.className = tab === 'kuis'
+      ? 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-400 text-slate-950 transition'
+      : 'px-3 py-1.5 rounded-xl text-xs font-extrabold glass-light text-white hover:bg-white/15 transition';
+  }
+  if (tab === 'materi') renderZoneMateri();
+  else if (tab === 'minigame') renderZoneMiniGame();
+  else renderZoneQuiz();
+}
+
+function renderZoneMateri() {
+  const zIdx = state.currentModalZone;
+  const zone = ZONES_DATA[zIdx];
+  const body = document.getElementById('mz-body');
+  if (!zone || !body) return;
+  body.innerHTML = `
+    <div class="bg-emerald-500/15 border border-emerald-400/30 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <div class="text-[11px] font-bold text-emerald-300 uppercase">Submateri ${zIdx + 1} dari 6</div>
+        <div class="font-display font-bold text-sm text-white">${zone.subtitle}</div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="switchZoneTab('minigame')" class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs px-3 py-2 rounded-xl">🎮 Mini-Game</button>
+        <button onclick="switchZoneTab('kuis')" class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs px-3 py-2 rounded-xl">🎯 Mulai Kuis (8 Soal)</button>
+      </div>
+    </div>
+    ${zone.summaryHTML}
+  `;
+
+  if (zIdx === 2) {
+    const bWrap = document.getElementById('biome-buttons');
+    const bBox = document.getElementById('biome-detail-box');
+    if (bWrap && bBox) {
+      bWrap.innerHTML = BIOMES_LIST.map((b, i) => `
+        <button onclick="selectBiomeDetail(${i})" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold glass-light hover:bg-amber-400/25 border border-white/15 text-amber-200 transition">
+          ${b.name}
+        </button>
+      `).join('');
+    }
+  } else if (zIdx === 3) {
+    const zWrap = document.getElementById('zoo-buttons');
+    const zBox = document.getElementById('zoo-detail-box');
+    if (zWrap && zBox) {
+      zWrap.innerHTML = ZOOGEO_LIST.map((zItem, i) => `
+        <button onclick="selectZooDetail(${i})" class="px-2.5 py-2 rounded-xl text-[11px] font-bold glass-light hover:bg-orange-400/25 border border-white/15 text-orange-200 transition">
+          ${zItem.name}
+        </button>
+      `).join('');
+    }
+  }
+}
+
+function selectBiomeDetail(idx) {
+  const b = BIOMES_LIST[idx];
+  const box = document.getElementById('biome-detail-box');
+  if (!b || !box) return;
+  box.innerHTML = `
+    <div class="font-display font-black text-amber-300 text-base">${b.name}</div>
+    <div><b>Iklim:</b> ${b.climate}</div>
+    <div><b>Vegetasi Dominan:</b> ${b.veg}</div>
+    <div><b>Persebaran:</b> ${b.loc}</div>
+  `;
+}
+
+function selectZooDetail(idx) {
+  const z = ZOOGEO_LIST[idx];
+  const box = document.getElementById('zoo-detail-box');
+  if (!z || !box) return;
+  box.innerHTML = `
+    <div class="font-black text-orange-300">${z.name}</div>
+    <div><b>Cakupan:</b> ${z.area}</div>
+    <div><b>Fauna Khas:</b> ${z.fauna}</div>
+  `;
+}
+
+function evalConservationSim(choice) {
+  const fb = document.getElementById('conservation-sim-feedback');
+  if (!fb) return;
+  fb.classList.remove('hidden');
+  if (choice === 1) {
+    fb.className = 'p-2.5 rounded-xl text-[11px] bg-emerald-500/20 border border-emerald-400/50 text-emerald-200';
+    fb.innerHTML = '✅ <b>Tepat Sekali!</b> Kombinasi konservasi <i>in situ</i> (patroli anti-jerat & restorasi koridor hutan di TN Lore Lindu) serta pemberdayaan masyarakat lokal menjaga kelestarian anoa di habitat aslinya.';
+    playTone(660, 0.15);
+  } else if (choice === 0) {
+    fb.className = 'p-2.5 rounded-xl text-[11px] bg-amber-500/20 border border-amber-400/50 text-amber-200';
+    fb.innerHTML = '⚠️ <b>Kurang Tepat:</b> Konservasi <i>ex situ</i> hanya menjadi pilihan darurat jika habitat hancur total, bukan memindahkan seluruh populasi liar dari alam.';
+    playTone(300, 0.15);
+  } else {
+    fb.className = 'p-2.5 rounded-xl text-[11px] bg-rose-500/20 border border-rose-400/50 text-rose-200';
+    fb.innerHTML = '❌ <b>Tidak Tepat:</b> Membelah zona inti hutan dengan jalan raya menyebabkan fragmentasi habitat dan mempermudah akses pemburu liar.';
+    playTone(220, 0.2);
+  }
+}
+
+function updateAltitudeSim(val) {
+  const alt = Number(val);
+  const temp = (26.3 - (alt / 100) * 0.6).toFixed(1);
+  let zona = 'Zona Panas (0–650 mdpl)';
+  let veg = 'Kelapa, Padi, Tebu, Hutan Hujan Dataran Rendah';
+  if (alt > 650 && alt <= 1500) {
+    zona = 'Zona Sedang (650–1.500 mdpl)';
+    veg = 'Kopi, Teh, Kina, Karet, Hutan Pegunungan Bawah';
+  } else if (alt > 1500 && alt <= 2500) {
+    zona = 'Zona Sejuk (1.500–2.500 mdpl)';
+    veg = 'Pinus, Cemara, Hortikultura Sayuran, Lumut';
+  } else if (alt > 2500) {
+    zona = 'Zona Dingin (>2.500 mdpl)';
+    veg = 'Edelweiss (Anaphalis javanica), Lumut Kerak, Semak Alpin';
+  }
+  const out = document.getElementById('alt-sim-output');
+  if (out) {
+    out.innerHTML = `
+      <div class="font-black text-amber-300">Ketinggian: ${alt} mdpl (${zona})</div>
+      <div>Suhu Rata-rata: <b>${temp}°C</b></div>
+      <div>Vegetasi Khas: <b>${veg}</b></div>
+    `;
+  }
+}
+
+// ============================================================================
+// 3. INTERACTIVE MINI-GAMES PER ZONE
+// ============================================================================
+const MINI_GAMES_DATA = [
+  {
+    title: 'Simulator Keseimbangan Faktor Ekologi',
+    prompt: 'Pasangkan fenomena persebaran flora/fauna dengan faktor geografis utamanya:',
+    items: [
+      { clue: 'Edelweiss hanya tumbuh di puncak gunung tinggi bersuhu dingin', answer: 'Topografi / Ketinggian' },
+      { clue: 'Meranti rawa beradaptasi pada tanah gambut asam tergenang air', answer: 'Edafik (Tanah)' },
+      { clue: 'Komodo berevolusi endemik akibat terisolasi naiknya muka laut purba', answer: 'Historis & Geologis' }
+    ],
+    choices: ['Topografi / Ketinggian', 'Edafik (Tanah)', 'Historis & Geologis']
+  },
+  {
+    title: 'Klasifikasi Kilat Fauna Nusantara',
+    prompt: 'Kelompokkan satwa endemik berikut ke dalam zona biogeografi Indonesia yang tepat:',
+    items: [
+      { clue: 'Orangutan Sumatra & Badak Bercula Satu', answer: 'Asiatis (Barat)' },
+      { clue: 'Anoa, Babirusa & Komodo', answer: 'Peralihan (Wallacea)' },
+      { clue: 'Burung Cenderawasih & Kanguru Pohon', answer: 'Australis (Timur)' }
+    ],
+    choices: ['Asiatis (Barat)', 'Peralihan (Wallacea)', 'Australis (Timur)']
+  },
+  {
+    title: 'Pencocokan Karakteristik Bioma Dunia',
+    prompt: 'Tentukan bioma dunia yang paling sesuai dengan ciri iklim dan vegetasinya:',
+    items: [
+      { clue: 'Tanah beku abadi (permafrost), tanpa pohon, didominasi lumut & lichen', answer: 'Tundra' },
+      { clue: 'Didominasi pohon konifer berdaun jarum di Siberia dan Kanada', answer: 'Taiga' },
+      { clue: 'Padang rumput tropis dengan pohon akasia tersebar seperti di Sumba', answer: 'Sabana' }
+    ],
+    choices: ['Tundra', 'Taiga', 'Sabana']
+  },
+  {
+    title: 'Ekspedisi Pemetaan 6 Zona Zoogeografi',
+    prompt: 'Tempatkan fauna khas dunia berikut pada wilayah zoogeografi asalnya:',
+    items: [
+      { clue: 'Jaguar, Llama & Kapibara', answer: 'Neotropik' },
+      { clue: 'Jerapah, Zebra & Lemur Madagaskar', answer: 'Ethiopian' },
+      { clue: 'Platipus, Koala & Kasuari', answer: 'Australian' }
+    ],
+    choices: ['Neotropik', 'Ethiopian', 'Australian']
+  },
+  {
+    title: 'Sortir Pemanfaatan Hayati Berkelanjutan',
+    prompt: 'Identifikasi bidang manfaat keanekaragaman hayati dari setiap contoh berikut:',
+    items: [
+      { clue: 'Hutan mangrove menahan abrasi pantai dan menyerap karbon biru', answer: 'Ekologi' },
+      { clue: 'Kulit pohon kina diolah menjadi obat antimalaria', answer: 'Kesehatan' },
+      { clue: 'Sistem pengairan sawah terasering Subak di Bali', answer: 'Sosial Budaya & Pangan' }
+    ],
+    choices: ['Ekologi', 'Kesehatan', 'Sosial Budaya & Pangan']
+  },
+  {
+    title: 'Aksi Cepat Strategi Konservasi',
+    prompt: 'Tentukan jenis upaya pelestarian keanekaragaman hayati yang sesuai:',
+    items: [
+      { clue: 'Perlindungan badak jawa langsung di Taman Nasional Ujung Kulon', answer: 'Konservasi In Situ' },
+      { clue: 'Koleksi ribuan spesies tumbuhan langka di Kebun Raya Bogor', answer: 'Konservasi Ex Situ' },
+      { clue: 'Penghubung jalur hijau antarhutan yang terbelah jalan raya', answer: 'Koridor Satwa' }
+    ],
+    choices: ['Konservasi In Situ', 'Konservasi Ex Situ', 'Koridor Satwa']
+  }
+];
+
+function renderZoneMiniGame() {
+  const zIdx = state.currentModalZone;
+  const mg = MINI_GAMES_DATA[zIdx];
+  const body = document.getElementById('mz-body');
+  if (!mg || !body) return;
+  const isDone = state.minigameDone[zIdx];
+
+  body.innerHTML = `
+    <div class="glass-light p-4 rounded-2xl border border-sky-400/30 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <span class="text-[11px] font-extrabold uppercase text-sky-300">Tantangan Interaktif Wilayah ${zIdx + 1}</span>
+          <h4 class="font-display font-black text-base text-white">${mg.title}</h4>
+        </div>
+        <span class="text-xs font-bold px-3 py-1 rounded-full ${isDone ? 'bg-emerald-500/25 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">
+          ${isDone ? '✅ Selesai (+150 XP)' : 'Bonus +150 XP'}
+        </span>
+      </div>
+      <p class="text-xs text-slate-200">${mg.prompt}</p>
+      <div class="space-y-2.5">
+        ${mg.items.map((it, idx) => `
+          <div class="bg-slate-900/80 p-3 rounded-xl border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-white">${idx + 1}. ${it.clue}</span>
+            <select id="mg-sel-${idx}" class="bg-slate-800 border border-sky-400/40 rounded-xl px-3 py-1.5 text-xs text-sky-200 font-bold outline-none">
+              <option value="">-- Pilih Jawaban --</option>
+              ${mg.choices.map(c => `<option value="${c}" ${isDone && c === it.answer ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </div>
+        `).join('')}
+      </div>
+      <div id="mg-feedback" class="hidden p-3 rounded-xl text-xs font-bold"></div>
+      <div class="flex flex-wrap justify-between items-center gap-2 pt-1">
+        <button onclick="checkZoneMiniGame()" class="bg-sky-400 hover:bg-sky-300 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl">
+          ✨ Periksa Jawaban Mini-Game
+        </button>
+        <button onclick="switchZoneTab('kuis')" class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl">
+          🎯 Lanjut ke Kuis 8 Soal →
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function checkZoneMiniGame() {
+  const zIdx = state.currentModalZone;
+  const mg = MINI_GAMES_DATA[zIdx];
+  const fb = document.getElementById('mg-feedback');
+  if (!mg || !fb) return;
+
+  let correctCount = 0;
+  mg.items.forEach((it, idx) => {
+    const sel = document.getElementById(`mg-sel-${idx}`);
+    if (sel && sel.value === it.answer) correctCount++;
+  });
+
+  fb.classList.remove('hidden');
+  if (correctCount === mg.items.length) {
+    if (!state.minigameDone[zIdx]) {
+      state.minigameDone[zIdx] = true;
+      state.xp += 150;
+      saveActiveSession();
+      updateHUD();
+    }
+    fb.className = 'p-3 rounded-xl text-xs font-bold bg-emerald-500/20 border border-emerald-400/50 text-emerald-200';
+    fb.innerHTML = '🎉 Hebat! Semua pasangan cocok dengan tepat (+150 XP). Silakan lanjutkan ke tab Kuis (8 Soal)!';
+    playTone(720, 0.18);
+  } else {
+    fb.className = 'p-3 rounded-xl text-xs font-bold bg-amber-500/20 border border-amber-400/50 text-amber-200';
+    fb.innerHTML = `⚠️ Baru ${correctCount} dari ${mg.items.length} yang tepat. Periksa kembali pilihanmu!`;
+    playTone(320, 0.15);
+  }
+}
+
+// ============================================================================
+// 4. SHUFFLED 48-QUESTION HOTS EVALUATION ENGINE
+// ============================================================================
+function getShuffledQuestionRecord(zIdx, qIdx) {
+  if (!state.answers[zIdx]) state.answers[zIdx] = {};
+  if (!state.answers[zIdx][qIdx]) {
+    const raw = ZONES_DATA[zIdx].questions[qIdx];
+    const paired = raw.opts.map((text, idx) => ({ text, isCorrect: idx === raw.ans }));
+    for (let i = paired.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [paired[i], paired[j]] = [paired[j], paired[i]];
+    }
+    state.answers[zIdx][qIdx] = {
+      chosen: null,
+      correct: false,
+      shuffledOpts: paired.map(p => p.text),
+      correctIdx: paired.findIndex(p => p.isCorrect)
+    };
+  }
+  return state.answers[zIdx][qIdx];
+}
+
+function renderZoneQuiz() {
+  const zIdx = state.currentModalZone;
+  const zone = ZONES_DATA[zIdx];
+  const body = document.getElementById('mz-body');
+  if (!zone || !body) return;
+
+  const qIdx = state.currentQuizIndex || 0;
+  const rawQ = zone.questions[qIdx];
+  const rec = getShuffledQuestionRecord(zIdx, qIdx);
+  const letters = ['A', 'B', 'C', 'D'];
+
+  const navDots = zone.questions.map((_, i) => {
+    const r = state.answers[zIdx] && state.answers[zIdx][i];
+    let cls = 'bg-slate-800 text-slate-300 border-white/15';
+    if (r && r.chosen !== null) {
+      cls = r.correct ? 'bg-emerald-500 text-slate-950 border-emerald-300' : 'bg-rose-500 text-white border-rose-300';
+    }
+    if (i === qIdx) cls += ' ring-2 ring-amber-300';
+    return `<button onclick="goToQuizQuestion(${i})" class="w-8 h-8 rounded-xl border text-xs font-black transition ${cls}">${i + 1}</button>`;
+  }).join('');
+
+  const optionsHTML = rec.shuffledOpts.map((optText, idx) => {
+    let btnCls = 'glass-light hover:bg-white/15 border-white/15 text-slate-100';
+    let badgeCls = 'bg-slate-800 text-amber-300';
+    if (rec.chosen !== null) {
+      if (idx === rec.correctIdx) {
+        btnCls = 'bg-emerald-500/25 border-emerald-400 text-emerald-100';
+        badgeCls = 'bg-emerald-400 text-slate-950';
+      } else if (idx === rec.chosen) {
+        btnCls = 'bg-rose-500/25 border-rose-400 text-rose-100';
+        badgeCls = 'bg-rose-500 text-white';
+      } else {
+        btnCls = 'bg-slate-900/50 border-white/10 text-slate-400';
+      }
+    }
+    return `
+      <button onclick="submitQuizAnswer(${idx})" ${rec.chosen !== null ? 'disabled' : ''} class="w-full text-left p-3.5 rounded-2xl border flex items-start gap-3 transition ${btnCls}">
+        <span class="w-7 h-7 rounded-lg font-black text-xs flex items-center justify-center shrink-0 ${badgeCls}">${letters[idx]}</span>
+        <span class="text-xs sm:text-sm font-medium leading-relaxed">${optText}</span>
+      </button>
+    `;
+  }).join('');
+
+  const answeredInZone = Object.values(state.answers[zIdx] || {}).filter(a => a && a.chosen !== null).length;
+
+  body.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap gap-1.5">${navDots}</div>
+      <div class="text-xs font-bold text-amber-300">Terjawab: ${answeredInZone} / ${zone.questions.length}</div>
+    </div>
+
+    <div class="glass-light p-4 sm:p-5 rounded-2xl border border-white/15 space-y-3.5">
+      <div class="flex items-center justify-between text-[11px] font-extrabold text-emerald-300 uppercase">
+        <span>Soal HOTS #${qIdx + 1} • ${zone.code}</span>
+        <span>Nilai Soal: +100 XP</span>
+      </div>
+      <p class="text-sm sm:text-base font-bold text-white leading-relaxed">${rawQ.q}</p>
+      <div class="space-y-2.5">${optionsHTML}</div>
+    </div>
+
+    ${rec.chosen !== null ? `
+      <div class="p-4 rounded-2xl border ${rec.correct ? 'bg-emerald-500/15 border-emerald-400/50' : 'bg-rose-500/15 border-rose-400/50'} space-y-1.5 text-xs">
+        <div class="font-display font-black text-sm ${rec.correct ? 'text-emerald-300' : 'text-rose-300'}">
+          ${rec.correct ? '✅ JAWABAN BENAR! (+100 XP)' : `❌ KURANG TEPAT — Kunci Jawaban: ${letters[rec.correctIdx]}`}
+        </div>
+        <p class="text-slate-100 leading-relaxed"><b>Pembahasan Geografis:</b> ${rawQ.exp}</p>
+      </div>
+    ` : ''}
+
+    <div class="flex items-center justify-between gap-2 pt-1">
+      <button onclick="goToQuizQuestion(${Math.max(0, qIdx - 1)})" ${qIdx === 0 ? 'disabled' : ''} class="glass-light hover:bg-white/15 disabled:opacity-40 px-4 py-2 rounded-xl text-xs font-bold">
+        ← Sebelumnya
+      </button>
+      ${qIdx < zone.questions.length - 1 ? `
+        <button onclick="goToQuizQuestion(${qIdx + 1})" class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black px-5 py-2.5 rounded-xl text-xs">
+          Soal Berikutnya →
+        </button>
+      ` : `
+        <button onclick="completeCurrentZone()" class="bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 font-black px-5 py-2.5 rounded-xl text-xs shadow-lg">
+          🏅 Klaim Lencana & Selesaikan ${zone.code}
+        </button>
+      `}
+    </div>
+  `;
+}
+
+function goToQuizQuestion(idx) {
+  state.currentQuizIndex = idx;
+  renderZoneQuiz();
+}
+
+function submitQuizAnswer(chosenIdx) {
+  const zIdx = state.currentModalZone;
+  const qIdx = state.currentQuizIndex;
+  const rec = getShuffledQuestionRecord(zIdx, qIdx);
+  if (rec.chosen !== null) return;
+
+  rec.chosen = chosenIdx;
+  rec.correct = chosenIdx === rec.correctIdx;
+
+  if (rec.correct) {
+    state.xp += 100;
+    state.zoneScores[zIdx] = (state.zoneScores[zIdx] || 0) + 1;
+    playTone(760, 0.16);
+  } else {
+    playTone(240, 0.2);
+  }
+
+  saveActiveSession();
+  updateHUD();
+  renderZoneQuiz();
+}
+
+function completeCurrentZone() {
+  const zIdx = state.currentModalZone;
+  const zone = ZONES_DATA[zIdx];
+  const answeredCount = Object.values(state.answers[zIdx] || {}).filter(a => a && a.chosen !== null).length;
+
+  if (answeredCount < zone.questions.length) {
+    showToast(`⚠️ Jawab seluruh ${zone.questions.length} soal terlebih dahulu (${answeredCount}/${zone.questions.length} terjawab).`);
+    return;
+  }
+
+  if (!state.completedZones[zIdx]) {
+    state.completedZones[zIdx] = true;
+    state.xp += 300;
+    if (zIdx + 1 < ZONES_DATA.length && state.unlockedZone < zIdx + 1) {
+      state.unlockedZone = zIdx + 1;
+    }
+    playTone(880, 0.25);
+    showToast(`🏅 Selamat! Lencana "${zone.badge}" diperoleh (+300 XP Bonus Misi)!`);
+  }
+
+  const allDone = state.completedZones.every(Boolean);
+  if (allDone && !state.endTime) {
+    state.endTime = new Date().toISOString();
+  }
+
+  saveActiveSession();
+  syncToTeacherRecords();
+  updateHUD();
+  updateZoneGatesVisual();
+  closeModal('modal-zone');
+
+  if (allDone) {
+    showVictoryScreen();
+  }
+}
+
+// ============================================================================
+// 5. NAVIGATION, MODALS, VICTORY & TEACHER DASHBOARD
+// ============================================================================
+let audioEnabled = true;
+let animEnabled = true;
+let audioCtx = null;
+
+function playTone(freq, dur = 0.12) {
+  if (!audioEnabled) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
+
+function toggleAudio() {
+  audioEnabled = !audioEnabled;
+  const icon = document.getElementById('audio-icon');
+  if (icon) icon.textContent = audioEnabled ? '🔊' : '🔇';
+  showToast(audioEnabled ? '🔊 Efek suara diaktifkan' : '🔇 Efek suara dimatikan');
+}
+
+function toggleAnimations() {
+  animEnabled = !animEnabled;
+  const icon = document.getElementById('anim-icon');
+  if (icon) icon.textContent = animEnabled ? '✨' : '⏸️';
+  showToast(animEnabled ? '✨ Animasi dunia 3D diaktifkan' : '⏸️ Animasi lingkungan dijeda (mode hemat daya)');
+}
+
+function toggleFullScreen() {
+  const docEl = document.documentElement;
+  if (!document.fullscreenElement) {
+    if (docEl.requestFullscreen) {
+      docEl.requestFullscreen().then(() => {
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+      }).catch(() => {});
+    }
+  } else if (document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+
+function showToast(msg) {
+  const box = document.getElementById('toast-box');
+  if (!box) return;
+  box.textContent = msg;
+  box.classList.remove('hidden');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3400);
+}
+
+function showScreen(screenId) {
+  ['screen-intro', 'screen-login', 'hud-layer'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('screen-hidden', id !== screenId);
+  });
+}
+
+function openModal(modalId) {
+  const el = document.getElementById(modalId);
+  if (el) el.classList.remove('screen-hidden');
+}
+
+function closeModal(modalId) {
+  const el = document.getElementById(modalId);
+  if (el) el.classList.add('screen-hidden');
+}
+
+function goToLogin() {
+  playTone(540, 0.1);
+  showScreen('screen-login');
+}
+
+function selectOutfit(hex, btnEl) {
+  state.student.outfit = hex;
+  const shirt = document.getElementById('svg-shirt');
+  if (shirt) shirt.setAttribute('fill', hex);
+  document.querySelectorAll('.outfit-btn').forEach(b => {
+    b.classList.remove('ring-2', 'ring-white', 'scale-110');
+    b.classList.add('opacity-80');
+  });
+  if (btnEl) {
+    btnEl.classList.add('ring-2', 'ring-white', 'scale-110');
+    btnEl.classList.remove('opacity-80');
+  }
+}
+
+function startAdventure() {
+  const nameVal = (document.getElementById('input-name').value || '').trim();
+  const classVal = (document.getElementById('input-class').value || '').trim();
+  const absenVal = (document.getElementById('input-absen').value || '').trim();
+  const errEl = document.getElementById('login-error');
+
+  if (!nameVal || !classVal || !absenVal) {
+    if (errEl) {
+      errEl.textContent = '⚠️ Mohon lengkapi Nama Lengkap, Kelas, dan Nomor Absen sebelum masuk ke petualangan!';
+      errEl.classList.remove('hidden');
+    }
+    return;
+  }
+  if (errEl) errEl.classList.add('hidden');
+
+  state.started = true;
+  state.student.name = nameVal;
+  state.student.className = classVal;
+  state.student.absen = absenVal;
+  if (!state.startTime) state.startTime = new Date().toISOString();
+
+  applyAvatarShirtColor(state.student.outfit);
+  saveActiveSession();
+  syncToTeacherRecords();
+  updateHUD();
+  showScreen('hud-layer');
+  playTone(660, 0.18);
+  showToast(`🧭 Selamat datang, ${nameVal} (${classVal})! Mulailah dari Wilayah 1.`);
+}
+
+function openZoneModal(zIdx, initialTab = 'materi') {
+  if (zIdx > state.unlockedZone) {
+    showToast(`🔒 ${ZONES_DATA[zIdx].code} masih terkunci! Selesaikan ${ZONES_DATA[state.unlockedZone].code} terlebih dahulu.`);
+    playTone(230, 0.16);
+    return;
+  }
+  const zone = ZONES_DATA[zIdx];
+  state.currentModalZone = zIdx;
+  state.currentQuizIndex = 0;
+
+  document.getElementById('mz-icon').textContent = zone.icon;
+  document.getElementById('mz-badge-label').textContent = `${zone.code} • LENCANA: ${zone.badge.toUpperCase()}`;
+  document.getElementById('mz-title').textContent = zone.name;
+
+  openModal('modal-zone');
+  switchZoneTab(initialTab);
+}
+
+function openWorldMapModal() {
+  const grid = document.getElementById('map-zones-grid');
+  if (!grid) return;
+  grid.innerHTML = ZONES_DATA.map((z, idx) => {
+    const unlocked = idx <= state.unlockedZone;
+    const done = state.completedZones[idx];
+    return `
+      <div class="glass-light p-4 rounded-2xl border ${done ? 'border-emerald-400/50' : unlocked ? 'border-amber-400/40' : 'border-white/10 opacity-65'} flex flex-col justify-between gap-3">
+        <div>
+          <div class="flex items-center justify-between">
+            <span class="text-2xl">${z.icon}</span>
+            <span class="text-[10px] font-black px-2 py-0.5 rounded-full ${done ? 'bg-emerald-500/25 text-emerald-300' : unlocked ? 'bg-amber-500/25 text-amber-300' : 'bg-slate-800 text-slate-400'}">
+              ${done ? '✅ TUNTAS' : unlocked ? '🔓 TERBUKA' : '🔒 TERKUNCI'}
+            </span>
+          </div>
+          <div class="text-[11px] font-bold text-slate-300 mt-1.5">${z.code}</div>
+          <h4 class="font-display font-black text-sm text-white">${z.name}</h4>
+          <p class="text-[11px] text-slate-300 mt-1">${z.subtitle}</p>
+        </div>
+        <div class="flex gap-1.5">
+          <button onclick="fastTravelToZone(${idx})" ${!unlocked ? 'disabled' : ''} class="flex-1 bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-black text-[11px] py-2 rounded-xl">
+            ⚡ Menuju Lokasi
+          </button>
+          <button onclick="closeModal('modal-map'); openZoneModal(${idx}, 'materi')" ${!unlocked ? 'disabled' : ''} class="flex-1 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-[11px] py-2 rounded-xl">
+            📖 Materi/Kuis
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+  openModal('modal-map');
+}
+
+function fastTravelToZone(zIdx) {
+  if (zIdx > state.unlockedZone) return;
+  const z = ZONES_DATA[zIdx];
+  playerState.x = z.pos.x;
+  playerState.z = z.pos.z + 16;
+  playerState.y = getGroundElevation(playerState.x, playerState.z);
+  closeModal('modal-map');
+  showToast(`⚡ Berpindah cepat ke ${z.code}: ${z.name}`);
+}
+
+function openBadgesModal() {
+  const grid = document.getElementById('badges-grid');
+  if (!grid) return;
+  grid.innerHTML = ZONES_DATA.map((z, idx) => {
+    const earned = state.completedZones[idx];
+    return `
+      <div class="glass-light p-4 rounded-2xl border ${earned ? 'border-amber-400 bg-amber-500/10' : 'border-white/10 opacity-55'} text-center space-y-1.5">
+        <div class="text-3xl">${earned ? z.icon : '🔒'}</div>
+        <div class="font-display font-black text-sm text-amber-300">${z.badge}</div>
+        <div class="text-[11px] text-slate-300">${z.code}: ${z.shortName}</div>
+        <div class="text-[10px] font-bold ${earned ? 'text-emerald-300' : 'text-slate-400'}">${earned ? 'TERBUKA' : 'Belum Diperoleh'}</div>
+      </div>
+    `;
+  }).join('');
+  openModal('modal-badges');
+}
+
+function updateHUD() {
+  const completedCount = state.completedZones.filter(Boolean).length;
+  const pct = Math.round((completedCount / ZONES_DATA.length) * 100);
+  document.getElementById('hud-student-name').textContent = state.student.name || 'Penjelajah';
+  document.getElementById('hud-student-class').textContent = state.student.className || 'XI';
+  document.getElementById('hud-xp').textContent = state.xp;
+  document.getElementById('hud-badges').textContent = completedCount;
+  document.getElementById('hud-progress').textContent = pct;
+  document.getElementById('hud-progress-bar').style.width = `${pct}%`;
+}
+
+function calculateStats() {
+  let correct = 0;
+  let wrong = 0;
+  Object.values(state.answers || {}).forEach(zoneMap => {
+    Object.values(zoneMap || {}).forEach(rec => {
+      if (rec && rec.chosen !== null) {
+        if (rec.correct) correct++;
+        else wrong++;
+      }
+    });
+  });
+  const totalQuestions = ZONES_DATA.length * 8;
+  const grade = Math.round((correct / totalQuestions) * 100);
+  const completedCount = state.completedZones.filter(Boolean).length;
+  const pct = Math.round((completedCount / ZONES_DATA.length) * 100);
+  return { correct, wrong, grade, completedCount, pct };
+}
+
+function showVictoryScreen() {
+  const stats = calculateStats();
+  document.getElementById('vic-student-info').textContent = `${state.student.name} • Kelas ${state.student.className} (Absen ${state.student.absen})`;
+  document.getElementById('vic-grade').textContent = stats.grade;
+  document.getElementById('vic-xp').textContent = state.xp;
+  document.getElementById('vic-bs').textContent = `${stats.correct} / ${stats.wrong}`;
+  document.getElementById('vic-time').textContent = `${stats.pct}% Selesai`;
+  document.getElementById('vic-badges-list').innerHTML = ZONES_DATA.map(z => `
+    <div class="bg-amber-500/15 border border-amber-400/40 p-2 rounded-xl font-bold text-amber-200 flex items-center justify-center gap-1.5">
+      <span>${z.icon}</span><span>${z.badge}</span>
+    </div>
+  `).join('');
+  openModal('modal-victory');
+}
+
+function resetGameProgress() {
+  localStorage.removeItem(STORAGE_KEY_ACTIVE);
+  location.reload();
+}
+
+function saveActiveSession() {
+  try {
+    localStorage.setItem(STORAGE_KEY_ACTIVE, JSON.stringify(state));
+  } catch (e) {}
+}
+
+function syncToTeacherRecords() {
+  if (!state.student.name) return;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_RECORDS);
+    const list = raw ? JSON.parse(raw) : [];
+    const stats = calculateStats();
+    const record = {
+      id: `${state.student.className}_${state.student.absen}_${state.student.name}`,
+      name: state.student.name,
+      className: state.student.className,
+      absen: state.student.absen,
+      startTime: state.startTime ? new Date(state.startTime).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-',
+      endTime: state.endTime ? new Date(state.endTime).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'Berlangsung',
+      zoneScores: [...state.zoneScores],
+      correct: stats.correct,
+      wrong: stats.wrong,
+      grade: stats.grade,
+      pct: stats.pct,
+      badges: stats.completedCount,
+      status: stats.completedCount === 6 ? 'Tuntas' : 'Dalam Proses'
+    };
+    const idx = list.findIndex(r => r.id === record.id);
+    if (idx >= 0) list[idx] = record;
+    else list.push(record);
+    localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(list));
+  } catch (e) {}
+}
+
+function openTeacherAuth() {
+  openModal('modal-teacher');
+}
+
+function verifyTeacherPin() {
+  const val = (document.getElementById('teacher-pin-input').value || '').trim();
+  const err = document.getElementById('teacher-pin-err');
+  if (val === '1234') {
+    if (err) err.classList.add('hidden');
+    document.getElementById('teacher-pin-gate').classList.add('hidden');
+    document.getElementById('teacher-content').classList.remove('hidden');
+    renderTeacherTable();
+  } else if (err) {
+    err.classList.remove('hidden');
+  }
+}
+
+function seedSampleTeacherData() {
+  const samples = [
+    { id: 'XI 2_12_Andi Muhammad Ilham', name: 'Andi Muhammad Ilham', className: 'XI 2', absen: '12', startTime: '08:05', endTime: '08:42', zoneScores: [8, 7, 7, 6, 8, 7], correct: 43, wrong: 5, grade: 90, pct: 100, badges: 6, status: 'Tuntas' },
+    { id: 'XI 4_19_Nurul Hidayah', name: 'Nurul Hidayah', className: 'XI 4', absen: '19', startTime: '08:06', endTime: '08:46', zoneScores: [7, 7, 6, 6, 7, 7], correct: 40, wrong: 8, grade: 83, pct: 100, badges: 6, status: 'Tuntas' },
+    { id: 'XI 5_08_Muh. Fadil Alamsyah', name: 'Muh. Fadil Alamsyah', className: 'XI 5', absen: '08', startTime: '08:07', endTime: '08:49', zoneScores: [7, 6, 6, 5, 7, 7], correct: 38, wrong: 10, grade: 79, pct: 100, badges: 6, status: 'Tuntas' }
+  ];
+  const raw = localStorage.getItem(STORAGE_KEY_RECORDS);
+  const existing = raw ? JSON.parse(raw) : [];
+  samples.forEach(s => {
+    if (!existing.some(e => e.id === s.id)) existing.push(s);
+  });
+  localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(existing));
+  renderTeacherTable();
+  showToast('✅ Contoh data murid berhasil ditambahkan.');
+}
+
+function renderTeacherTable() {
+  const tbody = document.getElementById('teacher-table-body');
+  if (!tbody) return;
+  const clsFilter = document.getElementById('filter-class').value;
+  const sortOrder = document.getElementById('sort-grade').value;
+  const raw = localStorage.getItem(STORAGE_KEY_RECORDS);
+  let list = raw ? JSON.parse(raw) : [];
+
+  if (clsFilter !== 'ALL') list = list.filter(r => r.className === clsFilter);
+  list.sort((a, b) => sortOrder === 'DESC' ? b.grade - a.grade : a.grade - b.grade);
+
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="10" class="p-4 text-center text-slate-400">Belum ada data murid untuk filter ini. Klik "+ Contoh Data" untuk simulasi.</td></tr>`;
+    return;
+  }
+
+  const zoneTotals = [0, 0, 0, 0, 0, 0];
+  list.forEach(r => (r.zoneScores || []).forEach((sc, i) => zoneTotals[i] += sc));
+  const minZoneIdx = zoneTotals.indexOf(Math.min(...zoneTotals));
+  document.getElementById('teacher-hardest-topic').textContent =
+    `Analisis Materi Tersulit: ${ZONES_DATA[minZoneIdx].code} (${ZONES_DATA[minZoneIdx].shortName})`;
+
+  tbody.innerHTML = list.map(r => `
+    <tr class="hover:bg-white/5">
+      <td class="p-2.5 font-bold text-white">${r.name}</td>
+      <td class="p-2.5">${r.className}</td>
+      <td class="p-2.5">${r.absen}</td>
+      <td class="p-2.5 text-slate-300">${r.startTime} – ${r.endTime}</td>
+      <td class="p-2.5 font-mono text-[11px]">${(r.zoneScores || []).join(' | ')}</td>
+      <td class="p-2.5"><span class="text-emerald-300 font-bold">${r.correct}</span> / <span class="text-rose-300 font-bold">${r.wrong}</span></td>
+      <td class="p-2.5 font-black ${r.grade >= 75 ? 'text-emerald-300' : 'text-amber-300'}">${r.grade}</td>
+      <td class="p-2.5">${r.pct}%</td>
+      <td class="p-2.5">🏅 ${r.badges}/6</td>
+      <td class="p-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${r.status === 'Tuntas' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${r.status}</span></td>
+    </tr>
+  `).join('');
+}
+
+function exportTeacherCSV() {
+  const raw = localStorage.getItem(STORAGE_KEY_RECORDS);
+  const list = raw ? JSON.parse(raw) : [];
+  if (list.length === 0) {
+    showToast('⚠️ Belum ada data murid untuk diekspor.');
+    return;
+  }
+  const header = ['Nama Murid', 'Kelas', 'Absen', 'Mulai', 'Selesai', 'W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'Benar', 'Salah', 'Nilai Akhir', 'Ketuntasan (%)', 'Lencana', 'Status'];
+  const rows = list.map(r => [
+    `"${r.name}"`, r.className, r.absen, r.startTime, r.endTime,
+    ...(r.zoneScores || [0,0,0,0,0,0]),
+    r.correct, r.wrong, r.grade, r.pct, `${r.badges}/6`, r.status
+  ]);
+  const csv = [header.join(','), ...rows.map(rw => rw.join(','))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `Rekap_Biodiversity_3D_${new Date().toISOString().slice(0,10)}.csv`;
+  link.click();
+  showToast('📥 Berkas CSV berhasil diunduh!');
+}
+
+// ============================================================================
+// 6. 3D OPEN WORLD ENGINE (THREE.JS + COLLISIONS + TPS 360 CONTROLS)
+// ============================================================================
+const playerState = {
+  x: 0,
+  y: 0,
+  z: 18,
+  vy: 0,
+  yaw: Math.PI,
+  grounded: true,
+  coyoteTimer: 0,
+  sprint: false,
+  autoSprint: false,
+  zoomed: false
+};
+
+const camState = {
+  yaw: 0,
+  pitch: 0.34,
+  dist: 17
+};
+
+const inputState = {
+  keys: {},
+  joyX: 0,
+  joyY: 0
+};
+
+const solidColliders = [];
+const walkableBoxes = [];
+const zoneGateMeshes = [];
+const animatedAnimals = [];
+const animatedBirds = [];
+let playerAvatarGroup = null;
+let playerShirtMat = null;
+let leftLegMesh = null;
+let rightLegMesh = null;
+let leftArmMesh = null;
+let rightArmMesh = null;
+let nearestZoneIndex = 0;
+
+function registerSolidCylinder(x, z, r) {
+  solidColliders.push({ type: 'cyl', x, z, r });
+}
+
+function registerWalkableBox(minX, maxX, minZ, maxZ, topY) {
+  walkableBoxes.push({ minX, maxX, minZ, maxZ, topY });
+}
+
+function getGroundElevation(x, z) {
+  let h = Math.sin(x * 0.015) * Math.cos(z * 0.015) * 1.4;
+  for (const zObj of ZONES_DATA) {
+    const d = Math.hypot(x - zObj.pos.x, z - zObj.pos.z);
+    if (d < 42) {
+      const blend = Math.max(0, Math.min(1, (d - 22) / 20));
+      h *= blend;
+    }
+  }
+  for (const wb of walkableBoxes) {
+    if (x >= wb.minX && x <= wb.maxX && z >= wb.minZ && z <= wb.maxZ) {
+      h = Math.max(h, wb.topY);
+    }
+  }
+  return h;
+}
+
+function resolveWorldCollisions(nx, nz) {
+  let rx = Math.max(-350, Math.min(350, nx));
+  let rz = Math.max(-350, Math.min(350, nz));
+  for (const c of solidColliders) {
+    const dx = rx - c.x;
+    const dz = rz - c.z;
+    const dist = Math.hypot(dx, dz);
+    const minDist = c.r + 1.1;
+    if (dist < minDist && dist > 0.0001) {
+      rx = c.x + (dx / dist) * minDist;
+      rz = c.z + (dz / dist) * minDist;
+    }
+  }
+  return { x: rx, z: rz };
+}
+
+function applyAvatarShirtColor(hex) {
+  if (playerShirtMat) playerShirtMat.color.set(hex);
+}
+
+function updateZoneGatesVisual() {
+  zoneGateMeshes.forEach((g, idx) => {
+    const done = state.completedZones[idx];
+    const unlocked = idx <= state.unlockedZone;
+    const color = done ? 0x10b981 : unlocked ? 0xf59e0b : 0x64748b;
+    g.material.color.setHex(color);
+    g.material.emissive.setHex(color);
+  });
+}
+
+function triggerInteraction() {
+  if (nearestZoneIndex !== null) {
+    openZoneModal(nearestZoneIndex, 'materi');
+  }
+}
+
+function initOpenWorld() {
+  const wrap = document.getElementById('world-canvas-wrap');
+  if (!wrap || typeof THREE === 'undefined') return;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x7dd3fc);
+  scene.fog = new THREE.FogExp2(0x93c5fd, 0.0022);
+
+  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.5, 900);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  if (THREE.ACESFilmicToneMapping) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+  }
+  wrap.innerHTML = '';
+  wrap.appendChild(renderer.domElement);
+
+  // Lights
+  const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x14532d, 0.85);
+  scene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+  dirLight.position.set(140, 220, 120);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
+  scene.add(dirLight);
+
+  // Terrain Mesh
+  const terrainGeo = new THREE.PlaneGeometry(760, 760, 120, 120);
+  terrainGeo.rotateX(-Math.PI / 2);
+  const posAttr = terrainGeo.attributes.position;
+  const colors = [];
+  for (let i = 0; i < posAttr.count; i++) {
+    const vx = posAttr.getX(i);
+    const vz = posAttr.getZ(i);
+    const vy = getGroundElevation(vx, vz);
+    posAttr.setY(i, vy);
+
+    let c = new THREE.Color(0x22c55e);
+    if (Math.hypot(vx - 220, vz + 45) < 65) c.setHex(0x0284c7);
+    else if (Math.hypot(vx - 230, vz - 210) < 65) c.setHex(0xeab308);
+    else if (Math.hypot(vx + 20, vz - 260) < 65) c.setHex(0xf97316);
+    else if (Math.hypot(vx + 235, vz - 145) < 65) c.setHex(0x84cc16);
+    else if (Math.hypot(vx + 210, vz + 150) < 65) c.setHex(0x14b8a6);
+    colors.push(c.r, c.g, c.b);
+  }
+  terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  terrainGeo.computeVertexNormals();
+  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.04 });
+  const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+  terrainMesh.receiveShadow = true;
+  scene.add(terrainMesh);
+
+  // Wooden Bridges & Paths Connecting Zones
+  const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
+  for (let i = 0; i < ZONES_DATA.length; i++) {
+    const a = ZONES_DATA[i].pos;
+    const b = ZONES_DATA[(i + 1) % ZONES_DATA.length].pos;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz);
+    const midX = (a.x + b.x) / 2;
+    const midZ = (a.z + b.z) / 2;
+    const angle = Math.atan2(dx, dz);
+
+    const pathGeo = new THREE.BoxGeometry(5.5, 0.35, len);
+    const pathMesh = new THREE.Mesh(pathGeo, bridgeMat);
+    pathMesh.position.set(midX, 0.2, midZ);
+    pathMesh.rotation.y = angle;
+    pathMesh.receiveShadow = true;
+    scene.add(pathMesh);
+  }
+
+  // Zone Platforms, Portals & Landmarks
+  ZONES_DATA.forEach((z, idx) => {
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(20, 22, 0.6, 24),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
+    );
+    pad.position.set(z.pos.x, 0.3, z.pos.z);
+    pad.receiveShadow = true;
+    scene.add(pad);
+    registerWalkableBox(z.pos.x - 18, z.pos.x + 18, z.pos.z - 18, z.pos.z + 18, 0.6);
+
+    const gateMat = new THREE.MeshStandardMaterial({
+      color: idx === 0 ? 0xf59e0b : 0x64748b,
+      emissive: idx === 0 ? 0xf59e0b : 0x334155,
+      emissiveIntensity: 0.55
+    });
+    const gate = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.55, 12, 28, Math.PI), gateMat);
+    gate.position.set(z.pos.x, 0.6, z.pos.z - 4);
+    scene.add(gate);
+    zoneGateMeshes.push(gate);
+
+    // Mountain / Landmark behind zone
+    const peak = new THREE.Mesh(
+      new THREE.ConeGeometry(16, 28, 8),
+      new THREE.MeshStandardMaterial({ color: idx === 2 ? 0xf8fafc : 0x475569, roughness: 0.9 })
+    );
+    peak.position.set(z.pos.x, 14, z.pos.z - 28);
+    peak.castShadow = true;
+    scene.add(peak);
+    registerSolidCylinder(z.pos.x, z.pos.z - 28, 15);
+  });
+
+  // Instanced Trees (520 Layered Trees)
+  const treeCount = 520;
+  const trunkGeo = new THREE.CylinderGeometry(0.45, 0.75, 4.5, 7);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
+  const crownGeo = new THREE.ConeGeometry(3.2, 6.5, 8);
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+  const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, treeCount);
+  const dummy = new THREE.Object3D();
+  let placed = 0;
+
+  for (let i = 0; i < treeCount * 2 && placed < treeCount; i++) {
+    const tx = (Math.random() - 0.5) * 680;
+    const tz = (Math.random() - 0.5) * 680;
+    const nearZone = ZONES_DATA.some(z => Math.hypot(tx - z.pos.x, tz - z.pos.z) < 28);
+    if (nearZone) continue;
+
+    const ty = getGroundElevation(tx, tz);
+    const sc = 0.85 + Math.random() * 0.75;
+
+    dummy.position.set(tx, ty + 2.2 * sc, tz);
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    trunkInst.setMatrixAt(placed, dummy.matrix);
+
+    dummy.position.set(tx, ty + 6.2 * sc, tz);
+    dummy.updateMatrix();
+    crownInst.setMatrixAt(placed, dummy.matrix);
+
+    registerSolidCylinder(tx, tz, 0.85 * sc);
+    placed++;
+  }
+  trunkInst.count = placed;
+  crownInst.count = placed;
+  scene.add(trunkInst, crownInst);
+
+  // Wildlife Animals & Birds
+  const animalColors = [0xd97706, 0x78350f, 0xf59e0b, 0x334155, 0xea580c];
+  for (let i = 0; i < 32; i++) {
+    const zRef = ZONES_DATA[i % ZONES_DATA.length].pos;
+    const ax = zRef.x + (Math.random() - 0.5) * 80;
+    const az = zRef.z + (Math.random() - 0.5) * 80;
+    const grp = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: animalColors[i % animalColors.length] });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 2.2), mat);
+    body.position.y = 1.1;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.9), mat);
+    head.position.set(0, 1.6, 1.2);
+    grp.add(body, head);
+    grp.position.set(ax, getGroundElevation(ax, az), az);
+    scene.add(grp);
+    animatedAnimals.push({ mesh: grp, homeX: ax, homeZ: az, phase: Math.random() * Math.PI * 2, radius: 6 + Math.random() * 8 });
+  }
+
+  for (let i = 0; i < 24; i++) {
+    const bx = (Math.random() - 0.5) * 500;
+    const bz = (Math.random() - 0.5) * 500;
+    const bird = new THREE.Mesh(
+      new THREE.ConeGeometry(0.5, 1.5, 4),
+      new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xfacc15 : 0x38bdf8 })
+    );
+    bird.rotation.x = Math.PI / 2;
+    bird.position.set(bx, 18 + Math.random() * 14, bz);
+    scene.add(bird);
+    animatedBirds.push({ mesh: bird, cx: bx, cz: bz, alt: bird.position.y, angle: Math.random() * Math.PI * 2, r: 20 + Math.random() * 25 });
+  }
+
+  // Player Roblox-Style 3D Avatar
+  playerAvatarGroup = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xfcd34d });
+  playerShirtMat = new THREE.MeshStandardMaterial({ color: state.student.outfit || '#10b981' });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a });
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.7, 0.85), playerShirtMat);
+  torso.position.y = 2.15;
+  torso.castShadow = true;
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.15, 1.15), skinMat);
+  head.position.y = 3.65;
+  head.castShadow = true;
+
+  const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.16, 16), hatMat);
+  hatBrim.position.y = 4.25;
+
+  leftArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.5, 0.5), skinMat);
+  leftArmMesh.position.set(-1.05, 2.15, 0);
+  rightArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.5, 0.5), skinMat);
+  rightArmMesh.position.set(1.05, 2.15, 0);
+
+  leftLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.4, 0.65), pantsMat);
+  leftLegMesh.position.set(-0.42, 0.7, 0);
+  rightLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.4, 0.65), pantsMat);
+  rightLegMesh.position.set(0.42, 0.7, 0);
+
+  playerAvatarGroup.add(torso, head, hatBrim, leftArmMesh, rightArmMesh, leftLegMesh, rightLegMesh);
+  playerState.y = getGroundElevation(playerState.x, playerState.z);
+  playerAvatarGroup.position.set(playerState.x, playerState.y, playerState.z);
+  scene.add(playerAvatarGroup);
+
+  // Keyboard & Pointer Controls
+  window.addEventListener('keydown', e => {
+    inputState.keys[e.code] = true;
+    if (e.code === 'Space' && (playerState.grounded || playerState.coyoteTimer > 0)) {
+      playerState.vy = 11.5;
+      playerState.grounded = false;
+      playerState.coyoteTimer = 0;
+    }
+    if ((e.code === 'KeyE' || e.code === 'KeyF') && state.started) {
+      triggerInteraction();
+    }
+  });
+  window.addEventListener('keyup', e => {
+    inputState.keys[e.code] = false;
+  });
+
+  // Camera Swipe / Drag (360 Yaw & Pitch)
+  const camZone = document.getElementById('camera-touch-zone');
+  let draggingCam = false;
+  let lastCamX = 0;
+  let lastCamY = 0;
+  if (camZone) {
+    camZone.addEventListener('pointerdown', e => {
+      draggingCam = true;
+      lastCamX = e.clientX;
+      lastCamY = e.clientY;
+    });
+    window.addEventListener('pointermove', e => {
+      if (!draggingCam) return;
+      const dx = e.clientX - lastCamX;
+      const dy = e.clientY - lastCamY;
+      lastCamX = e.clientX;
+      lastCamY = e.clientY;
+      camState.yaw -= dx * 0.0065;
+      camState.pitch = Math.max(-0.2, Math.min(1.15, camState.pitch + dy * 0.0055));
+    });
+    window.addEventListener('pointerup', () => { draggingCam = false; });
+  }
+
+  // Virtual Joystick (Bottom Left)
+  const joyZone = document.getElementById('joystick-zone');
+  const joyKnob = document.getElementById('joystick-knob');
+  let joyActive = false;
+  if (joyZone && joyKnob) {
+    const updateJoy = (clientX, clientY) => {
+      const rect = joyZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const maxR = 40;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      inputState.joyX = dist > 6 ? dx / maxR : 0;
+      inputState.joyY = dist > 6 ? dy / maxR : 0;
+    };
+    joyZone.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      joyActive = true;
+      updateJoy(e.clientX, e.clientY);
+    });
+    window.addEventListener('pointermove', e => {
+      if (joyActive) updateJoy(e.clientX, e.clientY);
+    });
+    window.addEventListener('pointerup', () => {
+      if (!joyActive) return;
+      joyActive = false;
+      inputState.joyX = 0;
+      inputState.joyY = 0;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+    });
+  }
+
+  // Bottom-Right Action Buttons
+  const btnJump = document.getElementById('btn-jump');
+  const btnSprint = document.getElementById('btn-sprint');
+  const btnInteract = document.getElementById('btn-interact');
+  const btnZoom = document.getElementById('btn-zoom');
+
+  if (btnJump) {
+    btnJump.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      if (playerState.grounded || playerState.coyoteTimer > 0) {
+        playerState.vy = 11.5;
+        playerState.grounded = false;
+        playerState.coyoteTimer = 0;
+      }
+    });
+  }
+  if (btnSprint) {
+    btnSprint.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      playerState.autoSprint = !playerState.autoSprint;
+      btnSprint.classList.toggle('bg-amber-400', playerState.autoSprint);
+      btnSprint.classList.toggle('text-slate-950', playerState.autoSprint);
+    });
+  }
+  if (btnInteract) {
+    btnInteract.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      triggerInteraction();
+    });
+  }
+  if (btnZoom) {
+    btnZoom.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      playerState.zoomed = !playerState.zoomed;
+    });
+  }
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    checkOrientationAdvisory();
+  });
+
+  // Main Animation Loop
+  let lastTime = performance.now();
+  const radarCanvas = document.getElementById('radar-canvas');
+  const radarCtx = radarCanvas ? radarCanvas.getContext('2d') : null;
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    if (!state.started) {
+      const idleAngle = now * 0.00025;
+      camera.position.set(Math.sin(idleAngle) * 55, 24, Math.cos(idleAngle) * 55);
+      camera.lookAt(0, 4, 0);
+      renderer.render(scene, camera);
+      return;
+    }
+
+    // Movement Input
+    let moveForward = inputState.joyY;
+    let moveRight = inputState.joyX;
+    if (inputState.keys['KeyW'] || inputState.keys['ArrowUp']) moveForward -= 1;
+    if (inputState.keys['KeyS'] || inputState.keys['ArrowDown']) moveForward += 1;
+    if (inputState.keys['KeyD'] || inputState.keys['ArrowRight']) moveRight += 1;
+    if (inputState.keys['KeyA'] || inputState.keys['ArrowLeft']) moveRight -= 1;
+
+    const mag = Math.hypot(moveForward, moveRight);
+    if (mag > 1) {
+      moveForward /= mag;
+      moveRight /= mag;
+    }
+
+    const isSprinting = playerState.autoSprint || inputState.keys['ShiftLeft'] || inputState.keys['ShiftRight'];
+    const speed = isSprinting ? 26 : 14;
+
+    if (mag > 0.05) {
+      const fwdX = -Math.sin(camState.yaw);
+      const fwdZ = -Math.cos(camState.yaw);
+      const rightX = Math.cos(camState.yaw);
+      const rightZ = -Math.sin(camState.yaw);
+
+      const vx = (fwdX * (-moveForward) + rightX * moveRight) * speed;
+      const vz = (fwdZ * (-moveForward) + rightZ * moveRight) * speed;
+
+      const resolved = resolveWorldCollisions(playerState.x + vx * dt, playerState.z + vz * dt);
+      playerState.x = resolved.x;
+      playerState.z = resolved.z;
+      playerState.yaw = Math.atan2(vx, vz);
+
+      const swing = Math.sin(now * (isSprinting ? 0.016 : 0.01)) * 0.65;
+      leftLegMesh.rotation.x = swing;
+      rightLegMesh.rotation.x = -swing;
+      leftArmMesh.rotation.x = -swing * 0.8;
+      rightArmMesh.rotation.x = swing * 0.8;
+    } else {
+      leftLegMesh.rotation.x *= 0.8;
+      rightLegMesh.rotation.x *= 0.8;
+      leftArmMesh.rotation.x *= 0.8;
+      rightArmMesh.rotation.x *= 0.8;
+    }
+
+    // Gravity & Ground Elevation
+    const groundY = getGroundElevation(playerState.x, playerState.z);
+    if (playerState.y > groundY + 0.05 || playerState.vy > 0) {
+      playerState.vy -= 26 * dt;
+      playerState.y += playerState.vy * dt;
+      if (playerState.grounded) playerState.coyoteTimer = 0.14;
+      playerState.grounded = false;
+      playerState.coyoteTimer = Math.max(0, playerState.coyoteTimer - dt);
+      if (playerState.y <= groundY) {
+        playerState.y = groundY;
+        playerState.vy = 0;
+        playerState.grounded = true;
+      }
+    } else {
+      playerState.y = groundY;
+      playerState.vy = 0;
+      playerState.grounded = true;
+      playerState.coyoteTimer = 0.14;
+    }
+
+    playerAvatarGroup.position.set(playerState.x, playerState.y, playerState.z);
+    playerAvatarGroup.rotation.y = playerState.yaw;
+
+    // TPS Camera Follow
+    const targetDist = playerState.zoomed ? 9 : 17;
+    camState.dist += (targetDist - camState.dist) * 0.12;
+    const camX = playerState.x + Math.sin(camState.yaw) * Math.cos(camState.pitch) * camState.dist;
+    const camY = playerState.y + 3.5 + Math.sin(camState.pitch) * camState.dist;
+    const camZ = playerState.z + Math.cos(camState.yaw) * Math.cos(camState.pitch) * camState.dist;
+    camera.position.set(camX, Math.max(groundY + 1.5, camY), camZ);
+    camera.lookAt(playerState.x, playerState.y + 2.8, playerState.z);
+
+    // Environmental Animations
+    if (animEnabled) {
+      animatedAnimals.forEach(a => {
+        a.phase += dt * 0.65;
+        const nx = a.homeX + Math.cos(a.phase) * a.radius;
+        const nz = a.homeZ + Math.sin(a.phase) * a.radius;
+        a.mesh.position.set(nx, getGroundElevation(nx, nz), nz);
+        a.mesh.rotation.y = -a.phase;
+      });
+      animatedBirds.forEach(b => {
+        b.angle += dt * 0.55;
+        b.mesh.position.x = b.cx + Math.cos(b.angle) * b.r;
+        b.mesh.position.z = b.cz + Math.sin(b.angle) * b.r;
+        b.mesh.rotation.z = -b.angle;
+      });
+    }
+
+    // Proximity Detection & Compass
+    let minD = Infinity;
+    let closeIdx = 0;
+    ZONES_DATA.forEach((z, idx) => {
+      const d = Math.hypot(playerState.x - z.pos.x, playerState.z - z.pos.z);
+      if (d < minD) {
+        minD = d;
+        closeIdx = idx;
+      }
+    });
+    nearestZoneIndex = closeIdx;
+
+    const targetZ = ZONES_DATA[state.unlockedZone] || ZONES_DATA[closeIdx];
+    const targetDistMeters = Math.round(Math.hypot(playerState.x - targetZ.pos.x, playerState.z - targetZ.pos.z));
+    const cTargetEl = document.getElementById('compass-target');
+    const cDistEl = document.getElementById('compass-dist');
+    if (cTargetEl) cTargetEl.textContent = `Target: ${targetZ.code} (${targetZ.shortName})`;
+    if (cDistEl) cDistEl.textContent = `${targetDistMeters} m`;
+
+    const proxPrompt = document.getElementById('proximity-prompt');
+    if (proxPrompt) {
+      if (minD < 26) {
+        const cz = ZONES_DATA[closeIdx];
+        document.getElementById('prox-icon').textContent = cz.icon;
+        document.getElementById('prox-title').textContent = `${cz.code}: ${cz.name}`;
+        document.getElementById('prox-sub').textContent = closeIdx <= state.unlockedZone
+          ? 'Tekan AKSI [E] untuk membuka Materi, Mini-Game & Kuis'
+          : `Terkunci — Selesaikan ${ZONES_DATA[state.unlockedZone].code} dahulu`;
+        proxPrompt.classList.remove('hidden');
+      } else {
+        proxPrompt.classList.add('hidden');
+      }
+    }
+
+    // Mini-Radar Render
+    if (radarCtx) {
+      radarCtx.clearRect(0, 0, 112, 112);
+      radarCtx.fillStyle = 'rgba(6, 20, 27, 0.75)';
+      radarCtx.fillRect(0, 0, 112, 112);
+      ZONES_DATA.forEach((z, idx) => {
+        const rx = 56 + ((z.pos.x - playerState.x) / 360) * 48;
+        const rz = 56 + ((z.pos.z - playerState.z) / 360) * 48;
+        radarCtx.fillStyle = state.completedZones[idx] ? '#10b981' : idx <= state.unlockedZone ? '#f59e0b' : '#64748b';
+        radarCtx.beginPath();
+        radarCtx.arc(Math.max(8, Math.min(104, rx)), Math.max(8, Math.min(104, rz)), 4.5, 0, Math.PI * 2);
+        radarCtx.fill();
+      });
+      radarCtx.fillStyle = '#ffffff';
+      radarCtx.beginPath();
+      radarCtx.arc(56, 56, 4, 0, Math.PI * 2);
+      radarCtx.fill();
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  requestAnimationFrame(animate);
+}
+
+function checkOrientationAdvisory() {
+  const banner = document.getElementById('portrait-banner');
+  if (!banner) return;
+  const isPortraitMobile = window.innerWidth < 768 && window.innerHeight > window.innerWidth;
+  banner.classList.toggle('hidden', !isPortraitMobile);
+}
+
+// ============================================================================
+// 7. BOOTSTRAP ON LOAD
+// ============================================================================
+window.addEventListener('DOMContentLoaded', () => {
+  checkOrientationAdvisory();
+  initOpenWorld();
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_ACTIVE);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && parsed.student && parsed.student.name) {
+        state = Object.assign(state, parsed);
+        document.getElementById('input-name').value = state.student.name || '';
+        document.getElementById('input-class').value = state.student.className || '';
+        document.getElementById('input-absen').value = state.student.absen || '';
+        applyAvatarShirtColor(state.student.outfit || '#10b981');
+        updateHUD();
+        updateZoneGatesVisual();
+      }
+    }
+  } catch (e) {}
+});
+</script>
+</body>
+</html>
